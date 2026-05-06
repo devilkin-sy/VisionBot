@@ -1,0 +1,366 @@
+I     [RequestPermissionsFromUserExecute]It does not need to request permission
+I     [video_processing_client.cpp][CheckService 354] Try to check VPE SA.
+I     [video_processing_client.cpp][CheckService 359] SA is already start
+W     [(100000:100000:scope)] style 125829872 not contains app_theme_pattern!
+E     ref <private> id not found
+E     ref <private> id not found
+W     [(100000:100000:scope)] Get pattern by name error, name=app_theme_pattern
+E     ref <private> id not found
+E     ref <private> id not found
+W     [(100000:100000:scope)] Get pattern by name error, name=app_theme_pattern
+W     [(100000:100000:scope)] style app_theme_pattern not contains app_theme_drag_distancethreshold!
+I     [(100000:100000:scope)] InitializeAccessibilityCallback
+I     [(100000:100000:scope)] InitializeAccessibility accessibilityId: 7
+I     [(100000:100000:scope)] XComponent[camera_preview] AttachToMainTree
+I     [(100000:100000:scope)] view: page/2 show
+I     [(100000:100000:scope)] can't find inner navigation
+I     [(100000:100000:scope)] StageManager FrameNode notNeedSoftKeyboard.
+I     [(100000:100000:scope)] Container not SceneBoardWindow.
+I     [(100000:100000:scope)] LoadPage Success
+I     开始初始化手部追踪模型...
+I     sandbox dir: /data/storage/el2/base/haps/entry/files
+I     加载锚点文件成功
+I     手掌检测模型初始化成功
+I     指尖检测模型初始化成功
+I     手部追踪模型初始化成功
+I     {CreateCameraManager():672} CreateCameraManager is called
+I     {GetInstance():1514} Initializing camera manager for first time!
+I     {CameraManager():167} CameraManager::CameraManager construct enter
+I     {SubscribeSystemAbility():1146} Enter Into CameraManager::SubscribeSystemAbility
+I     {SubscribeSystemAbility():1159} SubscribeSystemAbility ret = 0
+I     {OnAddSystemAbility():25} OnAddSystemAbility,id: 3008
+I     {GetBundleName():1124} bundleName: [<private>]
+I     {CreateCameraManager():681} CreateCameraManager is ok
+I     相机服务初始化成功
+I     [(-2:100000:singleton)] NotifyWindowMode aliveUIExtensions = 0
+I     [(100000:100000:scope)] SetIsFullScreen 1
+I     {AddServiceProxyDeathRecipient():1245} CameraManager::AddServiceProxyDeathRecipient remove last deathRecipient
+I     [(100000:100000:scope)] Root node request first frame.
+I     [(100000:100000:scope)] Update application state , state: ON_ACTIVE
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(100000:100000:scope)] Window: 1056 get focus.
+I     [(100000:100000:scope)] Update application state , state: ON_ACTIVE
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(SubscribeStateObserver:564)]Observer has subscribed!
+I     [(100000:100000:scope)] dlsym function SetNotifyForceExpandStateFunc success.
+I     [(100000:100000:scope)] dlsym function NotifyAppSceneFunc success.
+I     [LoadConfigInApp]type:10000,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:10000,value:1,pidStr:,delayTime:0,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:10000,value:2,pidStr:,delayTime:40000,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:11,value:0,pidStr:,delayTime:40000,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:11,value:1,pidStr:,delayTime:0,timeoutTime:5000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:11,value:3,pidStr:,delayTime:0,timeoutTime:5000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:11,value:4,pidStr:,delayTime:40000,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:156,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:156,value:1,pidStr:,delayTime:0,timeoutTime:2000000,state:2,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:184,value:0,pidStr:,delayTime:0,timeoutTime:1000000,state:1,isRSSEvent:0 hasExitEvent:0
+I     [LoadConfigInApp]type:33,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:33,value:1,pidStr:,delayTime:100000,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:34,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:34,value:2,pidStr:,delayTime:0,timeoutTime:2000000,state:2,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:43,value:0,pidStr:,delayTime:0,timeoutTime:5000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:43,value:1,pidStr:,delayTime:20000,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:71,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:71,value:1,pidStr:,delayTime:0,timeoutTime:2000000,state:2,isRSSEvent:0 hasExitEvent:1
+I     [LoadConfigInApp]type:72,value:0,pidStr:,delayTime:0,timeoutTime:2000000,state:1,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:72,value:1,pidStr:,delayTime:0,timeoutTime:2000000,state:2,isRSSEvent:1 hasExitEvent:1
+I     [LoadConfigInApp]type:9,value:2,pidStr:,delayTime:0,timeoutTime:1500000,state:1,isRSSEvent:0 hasExitEvent:0
+I     VsyncCallbackInner: First vsync has come back, nodeId: 94248762343426
+I     InitTextBundleConfig: Adapter text height enabled 0
+W     redo Connect
+I     Start to ConnectService
+I     GetSystemAbilityManager success
+I     GetSystemAbility success
+I     reset aps manager client
+I     [(100000:100000:scope)] XComponent[camera_preview] triggers onLoad and OnSurfaceCreated callback
+I     [ParseRequestPermissionFromUser]AsyncContext.uiAbilityFlag is: 1.
+I     [ParseStringArray]Array size is 4
+I     [(100000:100000:scope)] XComponent[camera_preview] onLoad triggers
+I     RSNode::AddChild, Id: 94248762343433, SurfaceNode:[Id: 94248762343434, name: camera_previewSurface]
+I     [IsDynamicRequest]TokenID: 537195419, bundle: com.huawei.hmos.security.privacycenter, uiExAbility: PermissionGrantAbility, serExAbility: PermissionServiceGrantAbility.
+I     [IsDynamicRequest]Permission: ohos.permission.READ_MEDIA: state: 0, errorReason: 0
+I     [IsDynamicRequest]Permission: ohos.permission.WRITE_MEDIA: state: 0, errorReason: 0
+I     [IsDynamicRequest]Permission: ohos.permission.MICROPHONE: state: 0, errorReason: 0
+I     [IsDynamicRequest]Permission: ohos.permission.CAMERA: state: 0, errorReason: 0
+I     [RequestPermissionsFromUserExecute]It does not need to request permission
+I     [(100000:100000:scope)] ArkUi flush first frame messages.
+I     [(100000:100000:scope)] Request focus on focusView: page/2.
+I     [(100000:100000:scope)] WinFocusMove end, root/secure_field onBlur, Column/secure_field onFocus, start: 2, end: 1, update: 2
+I     [(100000:100000:scope)] current focus node: (Column/5). isDynamic: 0
+I     [(100000:100000:scope)] Trigger Window Focus Callback
+I     [(100000:100000:scope)] need keyboard : 0.
+I     id: 1056, isNeedKeyboard: 0, keepKeyboardFlag: 0
+I     RequestInputMethodCloseKeyboard: Notify InputMethod framework close keyboard start.
+I     [(100000:100000:scope)] hide menu ng exit, window not exist
+I     FlushLayoutSize: NotifyFrameLayoutFinishFromApp, id: 1056, rect: [0 0 1260 2720], notifyListener: 0
+I     ProcessJank: JankFrameMonitor::ProcessJank jank >= threshold
+I     [(-2:100000:singleton)] Controller GetSurfaceId:6743098657264
+I     xCompomnet initializing
+I     releaseCamera success
+I     {GetSupportedCameras():1144} GetSupportedCameras is called
+I     {GetDmDeviceInfo():1541} CameraManager::GetDmDeviceInfo size=2
+I     {GetDmDeviceInfo():1548} CameraManager::GetDmDeviceInfo deviceInfo: <private>
+I     {GetDmDeviceInfo():1548} CameraManager::GetDmDeviceInfo deviceInfo: <private>
+I     {CameraDevice():93} camera cameraid = device/0, devicename: = 
+I     {InitLensEquivalentFocalLength():225} CameraDevice::InitLensEquivalentFocalLength, lensEquivalentFocalLength size: 3, lensEquivalentFocalLength: [13,27,89]
+I     {InitVariableOrientation():231} CameraDevice::InitVariableOrientation variable orientation is closed
+I     {init():209} camera position: 1, camera type: 0, camera connection type: 0, camera foldScreen type: 0, camera orientation: 90, isretractable: 0, moduleType: 2, foldStatus: 0, supportSpecSearch: 1
+I     {CameraDevice():93} camera cameraid = device/1, devicename: = 
+I     {InitLensEquivalentFocalLength():225} CameraDevice::InitLensEquivalentFocalLength, lensEquivalentFocalLength size: 1, lensEquivalentFocalLength: [27]
+I     {InitVariableOrientation():231} CameraDevice::InitVariableOrientation variable orientation is closed
+I     {init():209} camera position: 2, camera type: 0, camera connection type: 0, camera foldScreen type: 0, camera orientation: 270, isretractable: 0, moduleType: 2, foldStatus: 0, supportSpecSearch: 1
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 1, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 2, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 3, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 4, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 13, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 15, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 19, tag = 536870999
+I     {ParseCapability():2776} Depth g_isCapabilitySupported by device = device/1, mode = 0, tag = 536870999
+I     {CameraDevice():93} camera cameraid = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, devicename: = AI Glasses
+I     {InitLensEquivalentFocalLength():225} CameraDevice::InitLensEquivalentFocalLength, lensEquivalentFocalLength size: 0, lensEquivalentFocalLength: []
+I     {InitVariableOrientation():231} CameraDevice::InitVariableOrientation variable orientation is closed
+I     {init():209} camera position: 1, camera type: 1, camera connection type: 2, camera foldScreen type: 0, camera orientation: 0, isretractable: 0, moduleType: 255, foldStatus: 0, supportSpecSearch: 0
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 0
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 1
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 2
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 11
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 12
+I     {ParseCapability():2764} ParseCapability by device = 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, mode = 0
+E     {AlignVideoFpsProfile():2343} CameraManager::AlignVideoFpsProfile enter
+I     {GetApiVersion():47} targetVersion: [60002022], apiCompatibleVersion: [22]
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(480),h(480) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(480),h(480) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(640),h(480) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(640),h(480) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(640),h(640) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(640),h(640) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(720),h(720) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(720),h(720) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(960),h(536) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(960),h(536) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(960),h(720) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(960),h(720) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1080),h(1080) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1080),h(1080) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1088),h(1080) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1088),h(1080) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1088),h(1088) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1088),h(1088) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1280),h(720) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1280),h(720) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1280),h(960) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1280),h(960) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1440),h(1080) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1440),h(1080) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1920),h(1080) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1920),h(1080) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1920),h(1440) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(1920),h(1440) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2336),h(1080) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2336),h(1080) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2560),h(1440) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2560),h(1440) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2720),h(1536) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2720),h(1536) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2816),h(2112) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2816),h(2112) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2880),h(2160) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(2880),h(2160) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3120),h(3120) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3120),h(3120) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3264),h(2448) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3264),h(2448) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3840),h(2160) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(3840),h(2160) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(4160),h(1920) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(4160),h(1920) fps min(60),min(60)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(4160),h(3120) fps min(1),min(30)
+I     {AlignVideoFpsProfile():2388} CameraManager::AlignVideoFpsProfile frontProfile w(4160),h(3120) fps min(60),min(60)
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 3, lensEquivalentFocalLength: [13,27,89]
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 1, lensEquivalentFocalLength: [27]
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 0, lensEquivalentFocalLength: []
+I     可用摄像机数量: 3
+I     {CreateCameraInputInstance():1627} CreateCameraInputInstance is called
+I     [comm]CreateCameraInput curFoldStatus:0, position:1
+I     {SetUsePhysicalCameraOrientation():536} CameraDevice::SetUsePhysicalCameraOrientation usePhysicalCameraOrientation: 0
+I     {CameraInput():106} CameraInput::CameraInput Contructor!
+I     {InitCameraInput():127} CameraInput::InitCameraInput Contructor Camera: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0
+I     {InitVariableOrientation():164} CameraInput::InitVariableOrientation variable orientation is closed
+I     {CreateCameraInput():265} CreateCameraInput is called
+I     {CameraInputNapiConstructor():238} CameraInputNapiConstructor is called
+I     {Open():358} Open is called
+W     {Open():369} CameraInputNapi::Open check secure parameter fail, try open with CameraConcurrentType
+W     {Open():375} CameraInputNapi::Open check secure parameter fail, try open without secure flag
+E     [Qos] not set qoslevel for tid 21944
+I     {OpenCameraAsync():315} OpenCameraAsync running on worker
+I     {UnregisterTimeforDevice():3579} Enter Into CameraInput::UnregisterTimeforDevice
+I     [app_recovery468]fileDir: /data/storage/el2/base/files
+W     4:RecordSymbolAndBacktrace:378 Process:com.example.finger,Tid:22179,Qos:3,CWorker:3,EWorker:1,SWorker:2,TaskType:2,timeout:1s
+W     5:RecordSymbolAndBacktrace:386 Tid:22179, Name:OS_FFRT_3_1
+      #00 pc 000000000018b9c0 /lib/ld-musl-aarch64.so.1
+      #01 pc 000000000000ea50 /system/lib64/chipset-pub-sdk/libipc_common.z.so
+      #02 pc 0000000000070bec /system/lib64/chipset-pub-sdk/libipc_single.z.so
+      #03 pc 000000000006f5ec /system/lib64/chipset-pub-sdk/libipc_single.z.so
+      #04 pc 000000000006eabc /system/lib64/chipset-pub-sdk/libipc_single.z.so
+      #05 pc 00000000000484c4 /system/lib64/chipset-pub-sdk/libipc_single.z.so
+      #06 pc 0000000000048ee0 /system/lib64/chipset-pub-sdk/libipc_single.z.so
+      #07 pc 0000000000228e7c /system/lib64/platformsdk/libcamera_framework.z.so
+I     {UvWorkAsyncCompleted():329} UvWorkAsyncCompleted CameraInputNapi::Open, status = 1
+I     {InvokeJSAsyncMethodWithUvWork():100} CameraInputNapi::Open, context->InvokeJSAsyncMethodWithUvWork start
+I     cameraInput开启成功
+I     {GetSupportedOutputCapability():1494} GetSupportedOutputCapability is called
+I     {GetSupportedOutputCapabilityGetCameraInfo():1465} CameraManagerNapi::GetSupportedOutputCapability napi args size is 2
+I     {OnCameraStatusChanged():197} OnCameraStatusChanged cameraId: device/0, status: 2
+I     该相机支持的分辨率: 640x400,640x480,720x480,720x720,800x480,864x480,960x720,1024x768,1088x1080,1280x560,1280x720,1280x960,1440x1080,1536x864,1920x848,1920x864,1920x1080
+I     {CreatePreviewOutputInstance():857} CreatePreviewOutputInstance is called
+I     {CreatePreviewOutputInstance():861} CameraManagerNapi::CreatePreviewOutputInstance napi args size is 2
+I     [comm]CameraManagerNapi::CreatePreviewOutputInstance ParseProfile size.width = 640, size.height = 400, format = 1003, surfaceId = 6743098657264
+I     {CreatePreviewOutput():345} CreatePreviewOutput is called
+I     {SetControlCenterResolutionCondition():3190} SetControlCenterResolutionCondition: 1
+I     {UpdateControlCenterPrecondition():3209} UpdateControlCenterPrecondition:  1,1,1,1
+I     {CreatePhotoOutputInstance():927} CreatePhotoOutputInstance is called
+I     {CreatePhotoOutputInstance():931} CameraManagerNapi::CreatePhotoOutputInstance napi args size is 1
+I     [comm]CameraManagerNapi::CreatePhotoOutputInstance ParseProfile size.width = 640, size.height = 400, format = 1003, surfaceId = 
+I     {CreatePhotoOutput():817} CreatePhotoOutput surfaceId: 
+I     {CreatePhotoOutput():820} create surface on camera service
+I     {OnFlashlightStatusChanged():228} cameraId: device/0, status: 2
+I     {OnCameraStatusChanged():197} OnCameraStatusChanged cameraId: device/1, status: 2
+I     {OnFlashlightStatusChanged():228} cameraId: device/1, status: 2
+I     {OnCameraStatusChanged():197} OnCameraStatusChanged cameraId: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, status: 3
+I     {OnFlashlightStatusChanged():228} cameraId: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, status: 2
+I     {PhotoOutput():369} new PhotoOutput
+I     {SetNativeSurface():398} Enter Into SetNativeSurface 1
+I     {CreatePhotoOutput():846} Success to create photo output instance
+I     Output create suceess
+I     {CreateSessionInstance():750} CreateSessionInstance is called
+I     {CreateSessionInstance():757} CameraManagerNapi::CreateSessionInstance mode = 1
+I     {EnableDeferredType():4801} CaptureSession::EnableDeferredType type:0
+E     {UpdateSetting():1764} CaptureSession::UpdateSetting Failed inputDevice is nullptr
+I     {SetMode():3237} CaptureSession::SetSceneMode  SceneMode = 1
+I     {SetMode():3242} CaptureSession SetMode modeName = 1
+I     session start
+I     {BeginConfig():1195} BeginConfig is called
+I     session begin success
+I     {AddInput():1381} AddInput is called
+I     {SetControlCenterPositionCondition():3199} SetControlCenterPositionCondition: 0
+I     {UpdateControlCenterPrecondition():3209} UpdateControlCenterPrecondition:  1,1,1,0
+I     {CheckSpecSearch():695} CaptureSession::CheckSpecSearch supportSpecSearch: 0
+I     {FindTagId():943} Enter Into CaptureSession::FindTagId
+I     {GetCameraAllVendorTags():679} CameraInput::GetCameraAllVendorTags called!
+I     {GetCameraAllVendorTags():683} CameraInput::GetCameraAllVendorTags success! vendors size = 1147!
+I     {GetSessionFunctions():775} CaptureSession::GetSessionFunctions enter
+I     {GetSessionFunctions():799} CaptureSession::GetSessionFunctions insert specId: 0
+E     {GetAvailableConfiguration():57} GetAvailableConfiguration failed due to can't find related tag
+I     {CreateCameraAbilityContainer():832} CreateCameraAbilityContainer fail cant find suitable ability
+E     {GetConflictConfiguration():87} GetConflictConfiguration failed due to can't find related tag
+I     {GetConflictAbility():52} enter CameraAbilityBuilder::GetConflictAbility
+I     session add input success
+I     {AddOutput():1532} AddOutput is called
+I     {ConfigurePreviewOutput():991} CaptureSession::ConfigurePreviewOutput enter
+I     {operator()():4743} CaptureSession::ValidateOutputProfile in mode(1): w(640),h(400),f(1003), profiles size is:17
+I     {operator()():4747} CaptureSession::ValidateOutputProfile success!
+I     {AdaptOutputVideoHighFrameRate():1281} Enter Into CaptureSession::AdaptOutputVideoHighFrameRate
+I     {AddOutputInner():1257} CaptureSession::AddOutputInner StreamType = 2
+E     {AddOutput():1239} SetCameraApi!, errCode: 0
+I     {GetSessionFunctions():775} CaptureSession::GetSessionFunctions enter
+I     {GetSessionFunctions():799} CaptureSession::GetSessionFunctions insert specId: 0
+E     {GetAvailableConfiguration():57} GetAvailableConfiguration failed due to can't find related tag
+I     {CreateCameraAbilityContainer():832} CreateCameraAbilityContainer fail cant find suitable ability
+E     {GetConflictConfiguration():87} GetConflictConfiguration failed due to can't find related tag
+I     {GetConflictAbility():52} enter CameraAbilityBuilder::GetConflictAbility
+I     session add output success
+I     {CommitConfig():1263} CommitConfig is called
+E     [Qos] not set qoslevel for tid 21944
+I     {InvokeJSAsyncMethodWithUvWork():105} CameraInputNapi::Open, InvokeJSAsyncMethodWithUvWork napi_resolve_deferred
+I     {InvokeJSAsyncMethodWithUvWork():110} CameraInputNapi::Open, InvokeJSAsyncMethodWithUvWork end deferred
+I     {InvokeJSAsyncMethodWithUvWork():122} CameraInputNapi::Open, InvokeJSAsyncMethodWithUvWork inner end
+I     {CommitConfigAsync():1220} CommitConfigAsync running on worker
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 3, lensEquivalentFocalLength: [13,27,89]
+I     {operator()():246} CameraId: device/0, CameraStatus: 2
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 1, lensEquivalentFocalLength: [27]
+I     {operator()():246} CameraId: device/1, CameraStatus: 2
+I     [comm]CaptureSession::CommitConfig is not setColorSpace
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 0, lensEquivalentFocalLength: []
+I     {operator()():246} CameraId: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, CameraStatus: 3
+I     {SetAppHint():682} CaptureSession::SetAppHint value: 0
+E     {OnError():46} CameraDeviceServiceCallback::OnError() is called!, errorType: 11, errorMsg: 0
+I     {OnError():52} CameraDeviceServiceCallback::ErrorCallback not set!, Discarding callback
+I     {CommitConfig():484} CaptureSession::CommitConfig commit mode = 1
+I     {GetZoomRatioRange():2971} CaptureSession::GetZoomRatioRange is Called
+I     {GetZoomRatioRange():3018} Scene zoom cap mode: 1, min: 100, max: 500
+I     {operator()():1228} CommitConfigAsync errorCode:0
+I     {UvWorkAsyncCompleted():1238} UvWorkAsyncCompleted CameraSessionNapi::CommitConfig, status = 1
+I     {InvokeJSAsyncMethodWithUvWork():100} CameraSessionNapi::CommitConfig, context->InvokeJSAsyncMethodWithUvWork start
+I     session commit config success
+I     {Start():1633} Start is called
+E     [Qos] not set qoslevel for tid 21944
+I     {InvokeJSAsyncMethodWithUvWork():105} CameraSessionNapi::CommitConfig, InvokeJSAsyncMethodWithUvWork napi_resolve_deferred
+I     {InvokeJSAsyncMethodWithUvWork():110} CameraSessionNapi::CommitConfig, InvokeJSAsyncMethodWithUvWork end deferred
+I     {InvokeJSAsyncMethodWithUvWork():122} CameraSessionNapi::CommitConfig, InvokeJSAsyncMethodWithUvWork inner end
+I     {StartAsync():1619} StartAsync running on worker
+I     {operator()():1627} StartAsync errorCode:0
+I     {UvWorkAsyncCompleted():1238} UvWorkAsyncCompleted CameraSessionNapi::Start, status = 1
+I     {InvokeJSAsyncMethodWithUvWork():100} CameraSessionNapi::Start, context->InvokeJSAsyncMethodWithUvWork start
+I     相机预览启动成功
+I     {InvokeJSAsyncMethodWithUvWork():105} CameraSessionNapi::Start, InvokeJSAsyncMethodWithUvWork napi_resolve_deferred
+I     {InvokeJSAsyncMethodWithUvWork():110} CameraSessionNapi::Start, InvokeJSAsyncMethodWithUvWork end deferred
+I     {InvokeJSAsyncMethodWithUvWork():122} CameraSessionNapi::Start, InvokeJSAsyncMethodWithUvWork inner end
+I     [gc] SmartGC: app cold start just finished
+I     [gc] SmartGC: app cold start finished
+I     NotifyForegroundInteractiveStatus: interactive: 0, state: 2
+I     NotifyAfterLifecyclePaused: in
+I     NotifyLifecyclePausedStatus: in
+I     NotifyAfterLifecyclePaused: in
+I     NotifyAfterLifecyclePaused: window has been in noninteractive status
+I     UpdateFocusState: focus: 0, id: 1056
+I     [(-1:100000:singleton)] [com.example.finger][entry][100000]: window unfocus
+I     [(100000:100000:scope)] Update application state , state: ON_INACTIVE
+I     [(100000:100000:scope)] Window: 1056 lost focus.
+I     [(100000:100000:scope)] Scope(Column/5) has no last focusNode.
+I     NotifyHighlightChange: windowId: 1056, isHighlight: 0,
+I     [(100000:100000:scope)] VsyncMouseFormat mouseFormat_ and lastVsyncMouseFormat_ = 0 is same.
+I     [ui_ability_thread317]name:EntryAbility,targeState:6,isNewWant:0
+I     [(-1:100000:singleton)] [com.example.finger][entry][100000]:window unactive
+I     [ui_ability_thread236]Lifecycle:name EntryAbility
+I     GoPause: in
+I     Pause: in, isColdStart: 0
+I     NotifyAfterLifecyclePaused: in
+I     NotifyAfterLifecyclePaused: window has been in noninteractive status
+I     [JUA1971]JsUIAbility call js, name: onWillBackground
+I     [JUA2016]end, name: onWillBackground, time: 0
+I     [JUA1971]JsUIAbility call js, name: onBackground
+I     EntryAbility onBackground
+I     [JUA2016]end, name: onBackground, time: 0
+I     GoBackground: reason: 4
+I     Hide: Window hide [id:1056, type: 1, reason:4, state:2, requestState:2
+W     GetAttachStateSyncResult: lifecycleCallback is null
+I     [ui_ability_impl469]wnd call, AfterBackground
+I     [(-2:100000:singleton)] [com.example.finger][entry][100000]: window background
+I     [(100000:100000:scope)] Update application state , state: ON_HIDE
+I     [(100000:100000:scope)] can't find inner navigation
+I     [gc] HintGC degree:0 reason:Trigger by ArkUI
+I     RSSurfaceNode::SetAbilityState, surfaceNodeId:[94248762343426], ability state: background
+I     SetFrameRateLinkerEnable: rate 0, linkerId 94248762343424
+I     NotifyAfterDidBackground: reason: 4
+I     NotifyWindowStatusChange: id:1056, windowMode:1, windowStatus:3, lastWindowStatus:1, skipRedundantWindowStatusNotifications:0
+I     NotifyWindowStatusDidChange: Id:1056, WindowMode:1, windowStatus:3, lastWindowStatus:1, listenerSize:0, rect:[0 0 1260 2720]
+I     Hide: Window hide success [id:1056, type: 1
+I     NotifyAfterDidBackground execute
+I     [JUA1971]JsUIAbility call js, name: onDidBackground
+I     [JUA2016]end, name: onDidBackground, time: 0
+I     [(100000:100000:scope)] Update application state , state: ON_INACTIVE
+I     [MAINTHD2786]start
+I     [gc] app is inBackground
+I     [StopIdleMonitorTimerTask] Get timerMutex_
+I     {OnCameraStatusChanged():197} OnCameraStatusChanged cameraId: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, status: 2
+I     {GetLensEquivalentFocalLength():396} CameraDevice::GetLensEquivalentFocalLength, lensEquivalentFocalLength size: 0, lensEquivalentFocalLength: []
+I     {operator()():246} CameraId: 81eb5b4f0bf9edbc2a4d593111f78362b885579acc94abf3df63ae6807eef89f__Camera_device/0, CameraStatus: 2
+I     GetHiViewRemoteService: refresh remote service instance.
+I     [gc] IdleGCTrigger: trigger full gc
+I     [LoadReportDataFunc] ArkIdleMonitor: LoadReportDataFunc success.
+I     [ReportDataToRSS] ArkIdleMonitor: ReportDataToRSS 0, pid: 21944, bundleName: com.example.finger
+I     [ReportDataToRSS] ArkIdleMonitor: ReportDataToRSS 1, pid: 21944, bundleName: com.example.finger

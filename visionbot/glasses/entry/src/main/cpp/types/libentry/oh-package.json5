@@ -1,0 +1,11 @@
+{
+  "name": "libhandtracking.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "Please describe the basic information.",
+  "license": "",
+  "devDependencies": {},
+  "dependencies": {
+    "@ohos/hypium": "1.0.15"
+  },
+}

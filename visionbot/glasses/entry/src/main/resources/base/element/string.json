@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "指尖检测应用"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "指尖检测主页面"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "指尖检测"
+    },
+    {
+      "name": "read_imagevideo_reason",
+      "value": "需要读取图片进行指尖检测处理"
+    },
+    {
+      "name": "write_imagevideo_reason",
+      "value": "需要保存处理后的检测结果图片"
+    },
+    {
+      "name": "media_location_reason",
+      "value": "需要在处理图片时访问媒体文件位置信息"
+    },
+    {
+      "name": "float_window_reason",
+      "value": "需要显示应用窗口"
+    },
+    {
+      "name": "window_info_reason",
+      "value": "需要获取窗口信息"
+    },
+    {
+      "name": "camera_reason",
+      "value": "需要调用相机"
+    }
+  ]
+}
