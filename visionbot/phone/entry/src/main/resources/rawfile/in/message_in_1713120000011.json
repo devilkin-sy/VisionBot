@@ -1,0 +1,13 @@
+[
+  {
+    "id": "msg_123456",
+    "task": "retrieve",
+    "content": "",
+    "images": [
+      {
+        "path": "2.jpg"
+      }
+    ],
+    "timestamp": 1713120000000
+  }
+]

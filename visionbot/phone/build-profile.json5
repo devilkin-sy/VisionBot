@@ -1,0 +1,56 @@
+{
+  "app": {
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "6.0.2(22)",
+        "compatibleSdkVersion": "6.0.1(21)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ],
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "/Users/samuel/.ohos/config/default_oh-claw_IBT9KNo9udMTThKgKZiwegY6XsnHOQaTNlLa-lWf6LE=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "0000001AD77D59A0B73F968686B28A67AB0ACADE092B1B5E3D614748FDEDCDF4EBD36F42380733FBA834",
+          "profile": "/Users/samuel/.ohos/config/default_oh-claw_IBT9KNo9udMTThKgKZiwegY6XsnHOQaTNlLa-lWf6LE=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "/Users/samuel/.ohos/config/default_oh-claw_IBT9KNo9udMTThKgKZiwegY6XsnHOQaTNlLa-lWf6LE=.p12",
+          "storePassword": "0000001A3CFC75AFB3CDA262482A1E20436C9F65063C49CE95700EA823E60A06ABD213525E2A4578FE34"
+        }
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

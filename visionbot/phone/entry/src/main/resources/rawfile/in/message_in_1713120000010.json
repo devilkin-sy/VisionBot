@@ -1,0 +1,13 @@
+[
+  {
+    "id": "msg_123456",
+    "task": "retrieve",
+    "content": "帮我找到充电头",
+    "images": [
+      {
+        "path": "1.jpg"
+      }
+    ],
+    "timestamp": 1713120000000
+  }
+]
