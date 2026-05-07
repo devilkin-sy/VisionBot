@@ -53,6 +53,16 @@ interface RetrieveResult {
   info: string
 }
 
+// 任务队列项
+interface TaskQueueItem {
+  id: string
+  task?: string
+  provider: OpenAICompatProvider
+  content?: string
+  images: ImageContent[]
+  timestamp: number
+}
+
 @Entry
 @Component
 struct Index {
@@ -75,10 +85,12 @@ struct Index {
   private processed_msg_in: string[] = []; // message_in已处理列表
   private providersById: Record<string, OpenAICompatProvider> = {}; // 按id管理provider字典
   private completedTasksById: Record<string, boolean> = {}; // 按id管理任务完成状态字典
+  private taskQueue: TaskQueueItem[] = []; // 任务队列
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
-    if (!this.isLoading) {await this.checkMessageIn()}
+    // if (!this.isLoading) {await this.checkMessageIn()}
+    await this.checkMessageIn()
   }
 
   aboutToAppear() {
@@ -484,6 +496,17 @@ struct Index {
       return ''
     }
 
+    this.isLoading = true
+    try {
+      return await this.executeSendMessageWithProvider(provider)
+    } finally {
+      this.isLoading = false
+      this.scrollToBottom()
+    }
+  }
+
+  // 核心发送消息逻辑（不处理 isLoading 状态）
+  private async executeSendMessageWithProvider(provider: OpenAICompatProvider): Promise<string> {
     // 创建包含文字和图像的用户消息
     const userMessage = new ChatMessage(
       MessageRole.USER,
@@ -499,7 +522,6 @@ struct Index {
     // 清空输入和选中的图像
     this.inputText = ''
     this.selectedImages = []
-    this.isLoading = true
 
     this.scrollToBottom()
 
@@ -529,9 +551,6 @@ struct Index {
       return response.content || '抱歉，我没有收到回复。'
     } catch (error) {
       return `发生错误: ${error}`
-    } finally {
-      this.isLoading = false
-      this.scrollToBottom()
     }
   }
 
@@ -611,28 +630,17 @@ struct Index {
     try {
       const inDir = `${this.context.filesDir}/in`
       const outDir = `${this.context.filesDir}/out`
-      const messageOutPath = `${outDir}/message_out.json`
 
       // 确保 in 目录存在
-      try {
-        fs.accessSync(inDir)
-      } catch {
-        fs.mkdirSync(inDir)
+      if (!fileIo.accessSync(inDir)) {
+        fileIo.mkdirSync(inDir)
         console.info('Created in directory')
-        return
       }
 
       // 确保 out 目录存在
-      try {
-        fs.accessSync(outDir)
-      } catch {
-        fs.mkdirSync(outDir)
+      if (!fileIo.accessSync(outDir)) {
+        fileIo.mkdirSync(outDir)
         console.info('Created out directory')
-      }
-
-      if (this.isLoading) {
-        console.info('sendMessage() is in progress')
-        return
       }
 
       // 列出 in 目录下的所有文件
@@ -660,147 +668,239 @@ struct Index {
       // 找出未处理的文件
       const unprocessedFiles: FileInfo[] = fileInfoList.filter((item: FileInfo) => !this.processed_msg_in.includes(item.fileName))
 
-      if (unprocessedFiles.length === 0) {
-        return
-      }
+      if (unprocessedFiles.length > 0) {
+        // 处理最早的一个未处理文件
+        const fileToProcess = unprocessedFiles[0]
+        this.processed_msg_in.push(fileToProcess.fileName)
 
-      // 处理最早的一个未处理文件
-      const fileToProcess = unprocessedFiles[0]
-      this.processed_msg_in.push(fileToProcess.fileName)
+        console.info(`Processing file: ${fileToProcess.fileName}`)
 
-      console.info(`Processing file: ${fileToProcess.fileName}`)
-
-      // 读取文件内容
-      const messageInContent = fs.readTextSync(`${inDir}/${fileToProcess.filePath}`)
-      const messageInData: PollingMessageIn[] = JSON.parse(messageInContent)
-      
-      // 检查是否是有效的消息格式
-      if (!messageInData || !Array.isArray(messageInData)) {
-        console.error('Invalid message_in.json format: expected array')
-        return
-      }
-
-      // 处理每条消息
-      for (const messageItem of messageInData) {
-        // 检查消息是否包含必要字段
-        if (!messageItem.id || (!messageItem.content && !messageItem.images)) {
-          console.error('Invalid message item: missing id or content/images')
-          continue
-        }
+        // 读取文件内容
+        const messageInContent = fs.readTextSync(`${inDir}/${fileToProcess.filePath}`)
+        const messageInData: PollingMessageIn[] = JSON.parse(messageInContent)
         
-        // 提取id和task
-        const msgId = messageItem.id
-        const msgTask = messageItem.task
-        
-        console.info(`Processing message - id: ${msgId}, task: ${msgTask}`)
-        
-        // 检查是否为 retrieve 任务且已完成
-        if (msgTask && msgTask.toLowerCase() === 'retrieve' && this.completedTasksById[msgId]) {
-          console.info(`Retrieve task for id ${msgId} already completed, skipping...`)
-          continue
-        }
-        
-        // 获取或创建对应的provider
-        let provider: OpenAICompatProvider
-        if (this.providersById[msgId]) {
-          // 已存在该id，复用provider
-          provider = this.providersById[msgId]
-          console.info(`Reusing existing provider for id: ${msgId}`)
+        // 检查是否是有效的消息格式
+        if (messageInData && Array.isArray(messageInData)) {
+          // 处理每条消息并加入任务队列
+          for (const messageItem of messageInData) {
+            await this.enqueueMessageTask(messageItem)
+          }
         } else {
-          // 新id，创建新provider
-          const systemPrompt = this.getSystemPromptForTask(msgTask)
-          provider = new OpenAICompatProvider(this.apiKey, this.apiBase, systemPrompt)
-          provider.setUseResponsesAPI(this.useResponseAPI)
-          provider.setEnableThinking(this.enableThinking)
-          this.providersById[msgId] = provider
-          console.info(`Created new provider for id: ${msgId} with task: ${msgTask}`)
-        }
-        
-        if (messageItem.content) {
-          this.inputText = messageItem.content
+          console.error('Invalid message_in.json format: expected array')
         }
 
-        try {
-          // 处理图片（如果有）
-          let processedImages: ImageContent[] = []
-          if (messageItem.images && Array.isArray(messageItem.images)) {
-            for (const imageItem of messageItem.images) {
-              if (!imageItem.path) {
-                console.error('Invalid image item: missing path')
-                continue
-              }
-              
-              // 读取图片文件并转换为base64
-              const imagePath = `${this.context.filesDir}/assets/${imageItem.path}`
-              try {
-                fs.accessSync(imagePath)
-                const imageContent = await this.readImageToBase64(imagePath)
-                if (imageContent) {
-                  this.selectedImages.push(imageContent)
-                }
-              } catch (error) {
-                console.error(`Failed to read image file ${imagePath}:`, error)
-              }
-            }
-          }
-
-          // 使用指定的provider发送消息
-          const reply = await this.sendMessageWithProvider(provider)
-          this.inputText = '' // sengMessage()中没清理掉，手动处理
-          this.selectedImages = []  // sengMessage()中没清理掉，手动处理
-          console.info(`Q: ${messageItem.content} | A: ${reply}`)
-
-          // 检查是否为 retrieve task
-          let displayReply: string = reply
-          let taskComplete: boolean = false
-          
-          if (msgTask && msgTask.toLowerCase() === 'retrieve') {
-            // 解析 retrieve 响应
-            const retrieveResult = this.resolveAnswer_Retrieve(reply)
-            displayReply = retrieveResult.info
-            taskComplete = retrieveResult.answer
-            // 更新任务完成状态
-            this.completedTasksById[msgId] = taskComplete
-            console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
-          }
-
-          // 将 info 加入聊天
-          const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
-          assistantMessage.isLoading = false
-          this.messages.pop()
-          this.messages.push(assistantMessage)
-
-          // 只有 answer 为 true 时才保存 message_out
-          if (taskComplete) {
-            const outputMessage: PollingMessageOut = {
-              id: msgId,
-              content: displayReply,
-              timestamp: Date.now()
-            }
-            this.saveMessageOut(messageOutPath, outputMessage)
-          }
-
-        } catch (error) {
-          console.error(`Failed to process message ${messageItem.id}:`, error)
-          
-          // 发送错误响应
-          const errorResponse: PollingMessageOut = {
-            id: msgId,
-            content: `发生错误: ${error}`,
-            error: true,
-            timestamp: Date.now()
-          }
-
-          // 保存到message_out.json
-          this.saveMessageOut(messageOutPath, errorResponse)
-        }
+        // TODO 删除处理后的文件逻辑待完善
+        // fs.unlinkSync(`${inDir}/${fileToProcess.filePath}`)
       }
 
-      // TODO 删除处理后的文件逻辑未实现
-      // fs.unlinkSync(fileToProcess.filePath)
+      // 完成任务编排后，尝试触发API调用（异步）
+      this.tryProcessTaskQueue()
 
     } catch (error) {
       console.error('Error checking message in files:', error)
+    }
+  }
+
+  // 将消息任务加入队列
+  private async enqueueMessageTask(messageItem: PollingMessageIn): Promise<void> {
+    // 检查消息是否包含必要字段
+    if (!messageItem.id || (!messageItem.content && !messageItem.images)) {
+      console.error('Invalid message item: missing id or content/images')
+      return
+    }
+    
+    // 提取id和task
+    const msgId = messageItem.id
+    const msgTask = messageItem.task
+    
+    console.info(`Enqueuing message - id: ${msgId}, task: ${msgTask}`)
+    
+    // 检查是否为 retrieve 任务且已完成
+    if (msgTask && msgTask.toLowerCase() === 'retrieve' && this.completedTasksById[msgId]) {
+      console.info(`Retrieve task for id ${msgId} already completed, skipping...(enqueueMessageTask stage)`)
+      return
+    } else {
+      console.info(`new Retrieve task: id - ${msgId}, completed - ${this.completedTasksById[msgId]}`)
+    }
+    
+    // 获取或创建对应的provider
+    let provider: OpenAICompatProvider
+    if (this.providersById[msgId]) {
+      // 已存在该id，复用provider
+      provider = this.providersById[msgId]
+      console.info(`Reusing existing provider for id: ${msgId}`)
+    } else {
+      // 新id，创建新provider
+      const systemPrompt = this.getSystemPromptForTask(msgTask)
+      provider = new OpenAICompatProvider(this.apiKey, this.apiBase, systemPrompt)
+      provider.setUseResponsesAPI(this.useResponseAPI)
+      provider.setEnableThinking(this.enableThinking)
+      this.providersById[msgId] = provider
+      console.info(`Created new provider for id: ${msgId} with task: ${msgTask}`)
+    }
+    
+    // 处理图片（如果有）
+    let processedImages: ImageContent[] = []
+    if (messageItem.images && Array.isArray(messageItem.images)) {
+      for (const imageItem of messageItem.images) {
+        if (!imageItem.path) {
+          console.error('Invalid image item: missing path')
+          continue
+        }
+        
+        // 读取图片文件并转换为base64
+        const imagePath = `${this.context.filesDir}/assets/${imageItem.path}`
+        try {
+          fs.accessSync(imagePath)
+          const imageContent = await this.readImageToBase64(imagePath)
+          if (imageContent) {
+            processedImages.push(imageContent)
+          }
+        } catch (error) {
+          console.error(`Failed to read image file ${imagePath}:`, error)
+        }
+      }
+    }
+
+    // 检查是否是retrieve任务且队列中已有同id的任务
+    const isRetrieveTask = msgTask && msgTask.toLowerCase() === 'retrieve'
+    const existingTaskIndex = this.taskQueue.findIndex(item => item.id === msgId)
+
+    if (isRetrieveTask && existingTaskIndex !== -1) {
+      // 追加图片到现有任务
+      const existingTask = this.taskQueue[existingTaskIndex]
+      existingTask.images.push(...processedImages)
+      // if (messageItem.content) {
+      //   existingTask.content = messageItem.content
+      // }
+      console.info(`Appended images to existing retrieve task for id: ${msgId}`)
+    } else {
+      // 创建新任务加入队列
+      const newTask: TaskQueueItem = {
+        id: msgId,
+        task: msgTask,
+        provider: provider,
+        content: messageItem.content,
+        images: processedImages,
+        timestamp: messageItem.timestamp || Date.now()
+      }
+      this.taskQueue.push(newTask)
+      console.info(`Added new task to queue for id: ${msgId}, queue length: ${this.taskQueue.length}`)
+    }
+  }
+
+  // 尝试处理任务队列
+  private tryProcessTaskQueue(): void {
+    if (this.isLoading || this.taskQueue.length === 0) {
+      return
+    }
+    // 异步调用API处理任务
+    this.processNextTaskFromQueue()
+  }
+
+  // 从队列中取出下一个任务并处理
+  private async processNextTaskFromQueue(): Promise<void> {
+    if (this.isLoading || this.taskQueue.length === 0) {
+      return
+    }
+
+    this.isLoading = true
+    const task = this.taskQueue.shift() // 取出队首任务
+
+    if (!task) {
+      this.isLoading = false
+      return
+    }
+
+    try {
+      if (task.task && task.task.toLowerCase() === 'retrieve' && this.completedTasksById[task.id]) {
+        console.info(`Retrieve task for id ${task.id} already completed, skipping...(executeApiCallForTask stage)`)
+      } else {
+        await this.executeApiCallForTask(task)
+      }
+    } catch (error) {
+      console.error(`Failed to process task ${task.id}:`, error)
+    } finally {
+      this.isLoading = false
+      this.scrollToBottom()
+      // 处理完一个任务后，继续处理下一个
+      // this.tryProcessTaskQueue()
+    }
+  }
+
+  // 执行API调用
+  private async executeApiCallForTask(task: TaskQueueItem): Promise<void> {
+    const outDir = `${this.context.filesDir}/out`
+    const messageOutPath = `${outDir}/message_out.json`
+
+    try {
+      console.info(`Executing API call for task id: ${task.id}`)
+
+      // 准备发送消息
+      if (task.content) {
+        this.inputText = task.content
+      }
+      this.selectedImages = [...task.images]
+
+      // 使用指定的provider发送消息
+      const reply = await this.executeSendMessageWithProvider(task.provider)
+      this.inputText = '' // sengMessage()中没清理掉，手动处理
+      this.selectedImages = []  // sengMessage()中没清理掉，手动处理
+      console.info(`Q: ${task.content} | A: ${reply}`)
+
+      // 检查是否为 retrieve task
+      let displayReply: string = reply
+      let taskComplete: boolean = false
+      
+      if (task.task && task.task.toLowerCase() === 'retrieve') {
+        // 解析 retrieve 响应
+        const retrieveResult = this.resolveAnswer_Retrieve(reply)
+        displayReply = retrieveResult.info
+        taskComplete = retrieveResult.answer
+        // 更新任务完成状态
+        this.completedTasksById[task.id] = taskComplete
+        console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
+        
+        // 如果任务完成，清理队列中同 id 的任务
+        if (taskComplete) {
+          const originalLength = this.taskQueue.length
+          this.taskQueue = this.taskQueue.filter(item => item.id !== task.id)
+          const removedCount = originalLength - this.taskQueue.length
+          if (removedCount > 0) {
+            console.info(`Removed ${removedCount} pending tasks for completed id: ${task.id}`)
+          }
+        }
+      }
+
+      // 将 info 加入聊天
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
+      assistantMessage.isLoading = false
+      this.messages.pop()
+      this.messages.push(assistantMessage)
+
+      // 只有 answer 为 true 时才保存 message_out
+      if (taskComplete) {
+        const outputMessage: PollingMessageOut = {
+          id: task.id,
+          content: displayReply,
+          timestamp: Date.now()
+        }
+        this.saveMessageOut(messageOutPath, outputMessage)
+      }
+
+    } catch (error) {
+      console.error(`Failed to execute API call for task ${task.id}:`, error)
+      
+      // 发送错误响应
+      const errorResponse: PollingMessageOut = {
+        id: task.id,
+        content: `发生错误: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      }
+
+      // 保存到message_out.json
+      this.saveMessageOut(messageOutPath, errorResponse)
     }
   }
 

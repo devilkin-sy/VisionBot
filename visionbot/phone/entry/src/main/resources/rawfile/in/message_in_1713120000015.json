@@ -1,0 +1,22 @@
+[
+  {
+    "id": "msg_123457",
+    "task": "retrieve",
+    "content": "帮我找到白色水壶",
+    "images": [
+      {
+        "path": "find_bottle_1_compressed.jpg"
+      },
+      {
+        "path": "find_bottle_2_compressed.jpg"
+      },
+      {
+        "path": "find_bottle_3_compressed.jpg"
+      },
+      {
+        "path": "find_bottle_4_compressed.jpg"
+      }
+    ],
+    "timestamp": 1713120000000
+  }
+]

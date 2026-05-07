@@ -1,0 +1,13 @@
+[
+  {
+    "id": "msg_123456",
+    "content": "图片里面是什么？",
+    "images": [
+      {
+        "path": "wexin.png",
+        "mime": "image/png"
+      }
+    ],
+    "timestamp": 1713120000000
+  }
+]

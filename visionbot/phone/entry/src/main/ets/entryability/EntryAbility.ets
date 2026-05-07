@@ -9,7 +9,7 @@ const DOMAIN = 0x0000;
 export class TimerManager {
   private static instance: TimerManager;
   private timerId: number | null = null;
-  private pollingInterval: number = 2000; // 轮询间隔2秒
+  private pollingInterval: number = 500; // 轮询间隔500ms
   private callbacks: Array<() => void> = [];
 
   // 获取单例实例

@@ -2,10 +2,10 @@
   {
     "id": "msg_123456",
     "task": "retrieve",
-    "content": "",
+    "content": "帮我找到充电器",
     "images": [
       {
-        "path": "2.jpg"
+        "path": "1.jpg"
       }
     ],
     "timestamp": 1713120000000

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "msg_123456",
+    "task": "retrieve",
+    "content": "帮我找到水壶",
+    "images": [
+      {
+        "path": "find_bottle_1.png"
+      },
+      {
+        "path": "find_bottle_2.png"
+      },
+      {
+        "path": "find_bottle_3.png"
+      },
+      {
+        "path": "find_bottle_4.png"
+      }
+    ],
+    "timestamp": 1713120000000
+  }
+]
