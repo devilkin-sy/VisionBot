@@ -1,0 +1,7 @@
+(start the app firstly)
+hdc file send assets /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/
+hdc shell chmod 777 /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/assets
+hdc file send message_in_1713120000010.json /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/in
+hdc file send message_in_1713120000011.json /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/in
+hdc file send message_in_1713120000012.json /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/in
+hdc file send message_in_1713120000013.json /data/app/el2/100/base/com.example.oh_claw/haps/entry/files/in

@@ -53,6 +53,11 @@ interface RetrieveResult {
   info: string
 }
 
+interface SendResult {
+  content: string
+  loadingMsgIndex: number
+}
+
 // 任务队列项
 interface TaskQueueItem {
   id: string
@@ -400,11 +405,13 @@ struct Index {
             this.inputText = value
           })
           .onSubmit(async() => {
-            const reply = await this.sendMessage()
-            const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, reply)
+            const result = await this.sendMessage()
+            if (result.loadingMsgIndex < 0) {
+              return
+            }
+            const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content)
             assistantMessage.isLoading = false
-            this.messages.pop()
-            this.messages.push(assistantMessage)
+            this.messages[result.loadingMsgIndex] = assistantMessage
           })
 
         Button('发送')
@@ -412,11 +419,13 @@ struct Index {
           .margin({ left: 8 })
           .enabled(!this.isLoading && (this.inputText.trim().length > 0 || this.selectedImages.length > 0))
           .onClick(async() => { // 和上面的onSubmit是一样的
-            const reply = await this.sendMessage()
-            const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, reply)
+            const result = await this.sendMessage()
+            if (result.loadingMsgIndex < 0) {
+              return
+            }
+            const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content)
             assistantMessage.isLoading = false
-            this.messages.pop()
-            this.messages.push(assistantMessage)
+            this.messages[result.loadingMsgIndex] = assistantMessage
           })
       }
       .width('100%')
@@ -487,14 +496,14 @@ struct Index {
     }
   }
 
-  private async sendMessage(): Promise<string> {
+  private async sendMessage(): Promise<SendResult> {
     return this.sendMessageWithProvider(this.provider!)
   }
 
-  private async sendMessageWithProvider(provider: OpenAICompatProvider): Promise<string> {
+  private async sendMessageWithProvider(provider: OpenAICompatProvider): Promise<SendResult> {
     // 检查是否有文字或图像可以发送
     if ((!this.inputText.trim() && this.selectedImages.length === 0) || this.isLoading) {
-      return ''
+      return { content: '', loadingMsgIndex: -1 }
     }
 
     this.isLoading = true
@@ -507,7 +516,7 @@ struct Index {
   }
 
   // 核心发送消息逻辑（不处理 isLoading 状态）
-  private async executeSendMessageWithProvider(provider: OpenAICompatProvider): Promise<string> {
+  private async executeSendMessageWithProvider(provider: OpenAICompatProvider): Promise<SendResult> {
     // 创建包含文字和图像的用户消息
     const userMessage = new ChatMessage(
       MessageRole.USER,
@@ -519,6 +528,7 @@ struct Index {
     const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, '')
     assistantMessage.isLoading = true
     this.messages.push(assistantMessage)
+    const loadingMsgIndex = this.messages.length - 1
 
     // 清空输入和选中的图像
     this.inputText = ''
@@ -549,9 +559,9 @@ struct Index {
         chatOptions
       )
 
-      return response.content || '抱歉，我没有收到回复。'
+      return { content: response.content || '抱歉，我没有收到回复。', loadingMsgIndex: loadingMsgIndex }
     } catch (error) {
-      return `发生错误: ${error}`
+      return { content: `发生错误: ${error}`, loadingMsgIndex: loadingMsgIndex }
     }
   }
 
@@ -847,17 +857,19 @@ struct Index {
   // 执行API调用
   private async executeApiCallForTask(task: TaskQueueItem): Promise<void> {
     const outDir = `${this.context.filesDir}/out`
-    const messageOutPath = `${outDir}/message_out.json`
 
-    // 处理 aicoach_imgs 任务：分析健身图片，追加到记忆列表，写入message_out
     if (task.task && task.task.toLowerCase() === 'aicoach_imgs') {
-      await this.executeAicoachImgsTask(task, messageOutPath)
+      await this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`)
       return
     }
 
-    // 处理 aicoach_ques 任务：基于记忆回答用户问题，写入message_out
     if (task.task && task.task.toLowerCase() === 'aicoach_ques') {
-      await this.executeAicoachQuesTask(task, messageOutPath)
+      await this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`)
+      return
+    }
+
+    if (task.task && task.task.toLowerCase() === 'retrieve') {
+      await this.executeRetrieveTask(task, `${outDir}/message_out_retrieve.json`)
       return
     }
 
@@ -871,64 +883,17 @@ struct Index {
       this.selectedImages = [...task.images]
 
       // 使用指定的provider发送消息
-      const reply = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider)
       this.inputText = '' // sengMessage()中没清理掉，手动处理
       this.selectedImages = []  // sengMessage()中没清理掉，手动处理
-      console.info(`Q: ${task.content} | A: ${reply}`)
+      console.info(`Q: ${task.content} | A: ${result.content}`)
 
-      // 检查是否为 retrieve task
-      let displayReply: string = reply
-      let taskComplete: boolean = false
-      
-      if (task.task && task.task.toLowerCase() === 'retrieve') {
-        // 解析 retrieve 响应
-        const retrieveResult = this.resolveAnswer_Retrieve(reply)
-        displayReply = retrieveResult.info
-        taskComplete = retrieveResult.answer
-        // 更新任务完成状态
-        this.completedTasksById[task.id] = taskComplete
-        console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
-        
-        // 如果任务完成，清理队列中同 id 的任务
-        if (taskComplete) {
-          const originalLength = this.taskQueue.length
-          this.taskQueue = this.taskQueue.filter(item => item.id !== task.id)
-          const removedCount = originalLength - this.taskQueue.length
-          if (removedCount > 0) {
-            console.info(`Removed ${removedCount} pending tasks for completed id: ${task.id}`)
-          }
-        }
-      }
-
-      // 将 info 加入聊天
-      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content)
       assistantMessage.isLoading = false
-      this.messages.pop()
-      this.messages.push(assistantMessage)
-
-      // 只有 answer 为 true 时才保存 message_out
-      if (taskComplete) {
-        const outputMessage: PollingMessageOut = {
-          id: task.id,
-          content: displayReply,
-          timestamp: Date.now()
-        }
-        this.saveMessageOut(messageOutPath, outputMessage)
-      }
+      this.messages[result.loadingMsgIndex] = assistantMessage
 
     } catch (error) {
       console.error(`Failed to execute API call for task ${task.id}:`, error)
-      
-      // 发送错误响应
-      const errorResponse: PollingMessageOut = {
-        id: task.id,
-        content: `发生错误: ${error}`,
-        error: true,
-        timestamp: Date.now()
-      }
-
-      // 保存到message_out.json
-      this.saveMessageOut(messageOutPath, errorResponse)
     }
   }
 
@@ -937,23 +902,21 @@ struct Index {
     try {
       console.info(`Executing aicoach_imgs task for id: ${task.id}`)
 
-      const protocolMessages: ProtocolMessage[] = []
-      const userMsg = new ProtocolMessage()
-      userMsg.role = 'user'
-      userMsg.content = task.content || '请分析当前健身动作'
-      userMsg.images = task.images
-      protocolMessages.push(userMsg)
+      this.inputText = task.content || '请分析当前健身动作'
+      this.selectedImages = [...task.images]
 
-      const chatOptions: Record<string, string | number> = {}
-      chatOptions['temperature'] = 0.7
-      const response = await task.provider.chat(protocolMessages, [], this.model, chatOptions)
-      const analysis = response.content || ''
+      const result = await this.executeSendMessageWithProvider(task.provider)
+      this.inputText = ''
+      this.selectedImages = []
+      const analysis = result.content
 
-      // 追加到aicoach记忆列表
       this.aicoachMem.push(analysis)
       console.info(`aicoach_imgs analysis: ${analysis}`)
 
-      // 写入message_out
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis)
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
       const output: PollingMessageOut = {
         id: task.id,
         content: analysis,
@@ -982,21 +945,20 @@ struct Index {
         ? `以下是之前的健身分析记录：\n${context}\n\n用户问题：${question}`
         : `暂无健身分析记录\n用户问题：${question}`
 
-      const protocolMessages: ProtocolMessage[] = []
-      const userMsg = new ProtocolMessage()
-      userMsg.role = 'user'
-      userMsg.content = prompt
-      userMsg.images = []
-      protocolMessages.push(userMsg)
+      this.inputText = prompt
+      this.selectedImages = [...task.images]
 
-      const chatOptions: Record<string, string | number> = {}
-      chatOptions['temperature'] = 0.7
-      const response = await task.provider.chat(protocolMessages, [], this.model, chatOptions)
-      const answer = response.content || ''
+      const result = await this.executeSendMessageWithProvider(task.provider)
+      this.inputText = ''
+      this.selectedImages = []
+      const answer = result.content
 
       console.info(`aicoach_ques answer: ${answer}`)
 
-      // 写入message_out
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer)
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
       const output: PollingMessageOut = {
         id: task.id,
         content: answer,
@@ -1011,6 +973,62 @@ struct Index {
         error: true,
         timestamp: Date.now()
       })
+    }
+  }
+
+  // 处理retrieve任务：发送消息，解析<answer>/<info>，写入message_out
+  private async executeRetrieveTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing retrieve task for id: ${task.id}`)
+
+      if (task.content) {
+        this.inputText = task.content
+      }
+      this.selectedImages = [...task.images]
+
+      const result = await this.executeSendMessageWithProvider(task.provider)
+      this.inputText = ''
+      this.selectedImages = []
+      console.info(`Retrieve Q: ${task.content} | A: ${result.content}`)
+
+      const retrieveResult = this.resolveAnswer_Retrieve(result.content)
+      const displayReply = retrieveResult.info
+      const taskComplete = retrieveResult.answer
+      this.completedTasksById[task.id] = taskComplete
+      console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
+
+      if (taskComplete) {
+        const originalLength = this.taskQueue.length
+        this.taskQueue = this.taskQueue.filter(item => item.id !== task.id)
+        const removedCount = originalLength - this.taskQueue.length
+        if (removedCount > 0) {
+          console.info(`Removed ${removedCount} pending tasks for completed id: ${task.id}`)
+        }
+      }
+
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
+      assistantMessage.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMessage
+
+      if (taskComplete) {
+        const outputMessage: PollingMessageOut = {
+          id: task.id,
+          content: displayReply,
+          timestamp: Date.now()
+        }
+        this.saveMessageOut(messageOutPath, outputMessage)
+      }
+
+    } catch (error) {
+      console.error(`Failed to execute retrieve task ${task.id}:`, error)
+
+      const errorResponse: PollingMessageOut = {
+        id: task.id,
+        content: `检索失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, errorResponse)
     }
   }
 
