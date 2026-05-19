@@ -1,0 +1,70 @@
+[
+  {
+    "id": "aicoach_imgs_123456",
+    "task": "aicoach_imgs",
+    "content": "",
+    "images": [
+      {
+        "path": "pic-00.jpeg"
+      },
+      {
+        "path": "pic-01.jpeg"
+      },
+      {
+        "path": "pic-02.jpeg"
+      },
+      {
+        "path": "pic-03.jpeg"
+      },
+      {
+        "path": "pic-04.jpeg"
+      },
+      {
+        "path": "pic-05.jpeg"
+      },
+      {
+        "path": "pic-06.jpeg"
+      },
+      {
+        "path": "pic-07.jpeg"
+      },
+      {
+        "path": "pic-08.jpeg"
+      },
+      {
+        "path": "pic-09.jpeg"
+      },
+      {
+        "path": "pic-10.jpeg"
+      },
+      {
+        "path": "pic-11.jpeg"
+      },
+      {
+        "path": "pic-12.jpeg"
+      },
+      {
+        "path": "pic-13.jpeg"
+      },
+      {
+        "path": "pic-14.jpeg"
+      },
+      {
+        "path": "pic-15.jpeg"
+      },
+      {
+        "path": "pic-16.jpeg"
+      },
+      {
+        "path": "pic-17.jpeg"
+      },
+      {
+        "path": "pic-18.jpeg"
+      },
+      {
+        "path": "pic-19.jpeg"
+      }
+    ],
+    "timestamp": 1713110000000
+  }
+]

@@ -12,3 +12,5 @@
 /.appanalyzer
 .trae
 .vscode
+
+entry/src/main/resources/rawfile/api

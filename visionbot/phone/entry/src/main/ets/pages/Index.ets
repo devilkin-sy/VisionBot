@@ -86,6 +86,7 @@ struct Index {
   private providersById: Record<string, OpenAICompatProvider> = {}; // 按id管理provider字典
   private completedTasksById: Record<string, boolean> = {}; // 按id管理任务完成状态字典
   private taskQueue: TaskQueueItem[] = []; // 任务队列
+  private aicoachMem: string[] = []; // aicoach记忆列表，持续记录运动反馈
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
@@ -620,6 +621,21 @@ struct Index {
           "2. “是否找到物体”项取值仅包含：yes/no。\n" +
           "3. “相关信息”包含简单的分析，如“【物品】在桌子上的蓝色笔记本电脑右边”。\n" +
           "4. 描述位置信息的时候，不要用“【物品】在图片的右下角位置”这种绝对位置信息，而是用其他物品作为参照物描述位置信息，例如“【物品】在桌子上的蓝色笔记本电脑右边。”\n"
+      case 'aicoach_imgs':
+        return '你是健身动作识别AI。你会收到同一个10秒时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
+          '请对整个窗口的健身活动进行整理与分析，并只返回JSON（不要任何额外文字）。\n' +
+          'JSON格式：\n' +
+          '{\n' +
+          '  activity: 动作名称（深蹲/俯卧撑/拉伸/休息/无人/跑步/器械/其他）, \n' +
+          '  phase: 动作阶段（standing/down/up/bottom/hold/unknown）, \n' +
+          '  round: 本窗口内完成的轮数（整数，null if unknown）, \n' +
+          '  moving: 是否在运动（boolean）, \n' +
+          '  confidence: 置信度（0-1）, \n' +
+          '  description: overall描述（1句话）\n' +
+          '}'
+      case 'aicoach_ques':
+        return "你是一个专业健身教练。你将收到用户的健身数据记录，及用户的提问。请结合健身记录为用户提供解答。\n" +
+          "请使用纯文本，不要使用markdown排版。回答要简洁明确。"
           default:
         return defaultPrompt
     }
@@ -833,6 +849,18 @@ struct Index {
     const outDir = `${this.context.filesDir}/out`
     const messageOutPath = `${outDir}/message_out.json`
 
+    // 处理 aicoach_imgs 任务：分析健身图片，追加到记忆列表，写入message_out
+    if (task.task && task.task.toLowerCase() === 'aicoach_imgs') {
+      await this.executeAicoachImgsTask(task, messageOutPath)
+      return
+    }
+
+    // 处理 aicoach_ques 任务：基于记忆回答用户问题，写入message_out
+    if (task.task && task.task.toLowerCase() === 'aicoach_ques') {
+      await this.executeAicoachQuesTask(task, messageOutPath)
+      return
+    }
+
     try {
       console.info(`Executing API call for task id: ${task.id}`)
 
@@ -902,6 +930,93 @@ struct Index {
       // 保存到message_out.json
       this.saveMessageOut(messageOutPath, errorResponse)
     }
+  }
+
+    // 处理aicoach_imgs任务：分析健身图片，追加到记忆列表，写入message_out
+  private async executeAicoachImgsTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicoach_imgs task for id: ${task.id}`)
+
+      const protocolMessages: ProtocolMessage[] = []
+      const userMsg = new ProtocolMessage()
+      userMsg.role = 'user'
+      userMsg.content = task.content || '请分析当前健身动作'
+      userMsg.images = task.images
+      protocolMessages.push(userMsg)
+
+      const chatOptions: Record<string, string | number> = {}
+      chatOptions['temperature'] = 0.7
+      const response = await task.provider.chat(protocolMessages, [], this.model, chatOptions)
+      const analysis = response.content || ''
+
+      // 追加到aicoach记忆列表
+      this.aicoachMem.push(analysis)
+      console.info(`aicoach_imgs analysis: ${analysis}`)
+
+      // 写入message_out
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: analysis,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicoach_imgs error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `分析失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
+  // 处理aicoach_ques任务：基于记忆回答用户问题，写入message_out
+  private async executeAicoachQuesTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicoach_ques task for id: ${task.id}`)
+
+      const context = this.buildAicoachContext()
+      const question = task.content || '请总结之前的健身情况'
+      const prompt = context.length > 0
+        ? `以下是之前的健身分析记录：\n${context}\n\n用户问题：${question}`
+        : `暂无健身分析记录\n用户问题：${question}`
+
+      const protocolMessages: ProtocolMessage[] = []
+      const userMsg = new ProtocolMessage()
+      userMsg.role = 'user'
+      userMsg.content = prompt
+      userMsg.images = []
+      protocolMessages.push(userMsg)
+
+      const chatOptions: Record<string, string | number> = {}
+      chatOptions['temperature'] = 0.7
+      const response = await task.provider.chat(protocolMessages, [], this.model, chatOptions)
+      const answer = response.content || ''
+
+      console.info(`aicoach_ques answer: ${answer}`)
+
+      // 写入message_out
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: answer,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicoach_ques error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `回答失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
+  // 构建aicoach记忆上下文字符串
+  private buildAicoachContext(): string {
+    return this.aicoachMem.length > 0 ? this.aicoachMem.join('\n') : ''
   }
 
   private resolveAnswer_Retrieve(response: string): RetrieveResult {
