@@ -29,13 +29,13 @@
         "name": "default",
         "type": "HarmonyOS",
         "material": {
-          "certpath": "/Users/samuel/.ohos/config/default_visionBot_npV57-9_xDyaNfa9zuHiw4q4Mqps0qWrD5tizTsQkOc=.cer",
+          "certpath": "C:/Users/syzha/.ohos/config/default_finger_-qU4XvgnlLlZZYdf1q5F5pLqK4JATA7nZGsH3Du2_rs=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001AEDE42E4049D02740EC043CA110C72205893BA7F48D271DF069F554BDC4285864DEC7A6487BC1",
-          "profile": "/Users/samuel/.ohos/config/default_visionBot_npV57-9_xDyaNfa9zuHiw4q4Mqps0qWrD5tizTsQkOc=.p7b",
+          "keyPassword": "0000001AB5419FBF295787A44218A6896CF642D0F34D811E1FFBBCD6AD3FF6B0E42BFAE94CF3C1155CD4",
+          "profile": "C:/Users/syzha/.ohos/config/default_finger_-qU4XvgnlLlZZYdf1q5F5pLqK4JATA7nZGsH3Du2_rs=.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "/Users/samuel/.ohos/config/default_visionBot_npV57-9_xDyaNfa9zuHiw4q4Mqps0qWrD5tizTsQkOc=.p12",
-          "storePassword": "0000001ACD7BF92BCC06D12F3931FA233A116E6379FDE161D077422CD8A697547CE22F679E163182A51B"
+          "storeFile": "C:/Users/syzha/.ohos/config/default_finger_-qU4XvgnlLlZZYdf1q5F5pLqK4JATA7nZGsH3Du2_rs=.p12",
+          "storePassword": "0000001ABC04F9D1EDEFC31D2A84BB5E0B272A4125682E7FB1CA9897C2E77CE3BF75B8033D02585FCFFE"
         }
       }
     ]

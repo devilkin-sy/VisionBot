@@ -1,4 +1,3 @@
-import handtracking from 'libhandtracking.so';
 import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
 import common from '@ohos.app.ability.common';
 import camera from '@ohos.multimedia.camera';
@@ -11,12 +10,11 @@ import { tag } from '@kit.ConnectivityKit';
 import speechRecognizer from '@hms.ai.speechRecognizer';
 import promptAction from '@ohos.promptAction';
 import audio from '@ohos.multimedia.audio'
-import textToSpeech from '@hms.ai.textToSpeech'
-import WearEngine from '@kit.WearEngine';
 
-import { audioDeviceManager } from '../tools/audioManager'
+import { AudioDeviceManager } from '../tools/audioManager'
 import { ModelFileManager } from '../tools/modelFileManager'
-import { DEFAULT } from '@ohos/hypium';
+import { TTSManager } from '../tools/ttsManager'
+import { FingerDetector } from '../tools/fingerDetector'
 
 const TAG: string = 'mytest';
 const DOMAIN: number = 0xFF00;
@@ -46,7 +44,7 @@ interface ReplyFormat {
 @Component
 struct Index {
   @State message: string = '指尖检测';
-  @State processedImage: string = '';
+  // @State processedImage: string = '';
   @State resPixelMap: PixelMap | null = null;
   @State isLoading: boolean = false;
   @State permissionGranted: boolean = false;
@@ -55,9 +53,11 @@ struct Index {
   @State inputText: string = '';
   @State replyMsg: string = '' // message_out内容
   @State isCameraMuted: boolean = false
+  @State taskStatus: string = 'none'
 
   private surfaceId: string = '';
   private timerId: number | null = null;
+  private videoId: number | null = null;
   private cameraManager: camera.CameraManager | null = null;
   private cameraInput: camera.CameraInput | null = null;
   private photoOutput: camera.PhotoOutput | null = null;
@@ -83,10 +83,20 @@ struct Index {
   }
   private context = getContext(this) as common.UIAbilityContext
   private messageFileDir: string = `${this.context.filesDir}/in/`
-  private replyFile: string = `${this.context.filesDir}/out/message_out.json`
-  private ttsEngine: textToSpeech.TextToSpeechEngine | undefined = undefined
+  private replyFileDir: string = `${this.context.filesDir}/out/`
   private inTask: boolean = false
   private curId: number = Date.now()
+  private imgList: string[] = []
+  private audioParam: speechRecognizer.AudioInfo = {
+    audioType: 'pcm',
+    sampleRate: 16000,
+    soundChannel: 1,
+    sampleBit: 16
+  }
+  private recognizerParams: speechRecognizer.StartParams = {
+    sessionId: this.sessionId,
+    audioInfo: this.audioParam
+  }
 
   /*
    初始化相关配置
@@ -95,18 +105,18 @@ struct Index {
     await this.initPermissions();
     // 初始化模型
     ModelFileManager.initModelFile();
-    this.initHandTracking();
+    FingerDetector.initHandTracking();
     // 初始化相机服务
     await this.initCamera();
     this.initEngine();
-    this.initTtsEngine()
+    TTSManager.initTtsEngine()
     // 设置音频输出设备，优先眼镜
-    await audioDeviceManager.refreshDevices()
-    const deviceList = audioDeviceManager.getDeviceList()
+    await AudioDeviceManager.refreshDevices()
+    const deviceList = AudioDeviceManager.getDeviceList()
     // 找一下deviceList里面眼镜设备对应的displayname，到下面做查找
     const targetDevice = deviceList.find(device => device.displayName === 'ai glass')
     if (targetDevice) {
-      audioDeviceManager.selectInputDevice(targetDevice)
+      AudioDeviceManager.selectInputDevice(targetDevice)
     }
 
     if (!fs.accessSync(`${this.context.filesDir}/assets`)) {
@@ -137,45 +147,6 @@ struct Index {
     await atManager.requestPermissionsFromUser(context, permissionList).then((data) => {
       this.permissionGranted = true;
     });
-  }
-
-  // 初始化手部追踪模型
-  initHandTracking(): void {
-    try {
-      if (!this.permissionGranted) {
-        this.message = '请先授予文件访问权限';
-        return;
-      }
-
-      hilog.info(DOMAIN, TAG, '开始初始化手部追踪模型...');
-      this.message = '正在初始化模型...';
-
-      const context = getContext(this) as common.UIAbilityContext;
-
-      const modelDir: string = context.filesDir;
-      hilog.info(DOMAIN, TAG, `sandbox dir: ${modelDir}`)
-      const anchorsPath: string = modelDir+'/anchors.csv';
-      const palmDetectionPath: string = modelDir+'/palm_detection_lite.onnx';
-      const handLandmarkPath: string = modelDir+'/hand_landmark_lite.onnx';
-
-      // 初始化模型
-      const result: number = handtracking.Init(
-        anchorsPath,
-        palmDetectionPath,
-        handLandmarkPath
-      );
-
-      if (result === 0) {
-        this.message = '模型初始化成功！';
-        hilog.info(DOMAIN, TAG, '手部追踪模型初始化成功');
-      } else {
-        this.message = '模型初始化失败！';
-        hilog.error(DOMAIN, TAG, `手部追踪模型初始化失败,错误码: ${result}`);
-      }
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, `初始化过程中发生错误: ${error}`);
-      this.message = '初始化错误: ' + (error as Error).message;
-    }
   }
 
   // 初始化相机
@@ -211,90 +182,83 @@ struct Index {
     });
   }
 
-  // 初始化tts引擎
-  private async initTtsEngine() {
-    const initParams: textToSpeech.CreateEngineParams = {
-      language: 'zh-CN',
-      person: 0, // 默认女声
-      online: 1   // 离线模式
-    };
-
-    return new Promise<void>((resolve, reject) => {
-      textToSpeech.createEngine(initParams, (err: BusinessError, engine) => {
-        if (err) {
-          hilog.error(DOMAIN, TAG, `TTS引擎创建失败: ${err.code}`);
-          reject(err);
-          return;
-        }
-        this.ttsEngine = engine;
-        hilog.info(DOMAIN, TAG, 'TTS引擎初始化成功');
-        resolve();
-      });
-    });
-  }
-
   // 设置asr回调
   private setListener() {
     if (!this.asrEngine) return
 
     let listener: speechRecognizer.RecognitionListener = {
       onStart: (sessionId: string, eventMessage: string) => {
-        hilog.info(DOMAIN, TAG2, `识别开始: ${sessionId}`)
+        hilog.info(DOMAIN, 'audioTest', `识别开始: ${sessionId}`)
       },
       onEvent: (sessionId: string, eventCode: number, eventMessage: string) => {
-        hilog.info(DOMAIN, TAG2, `事件: ${eventCode} - ${eventMessage}`)
+        hilog.info(DOMAIN, 'audioTest', `事件: ${eventCode} - ${eventMessage}`)
       },
       onResult: (sessionId: string, result: speechRecognizer.SpeechRecognitionResult) => {
-        hilog.info(DOMAIN, TAG2, `识别结果: ${JSON.stringify(result)}`)
+        this.message = '聆听中'
+        hilog.info(DOMAIN, 'audioTest', `识别结果: ${JSON.stringify(result)}`)
         if (result.result && result.result.trim() !== '') {
           // 修改为后续输入
           this.inputText = result.result
         }
       },
       onComplete: (sessionId: string, eventMessage: string) => {
-        hilog.info(DOMAIN, TAG2, `识别完成: ${eventMessage}`)
-        if (this.audioCapturer) {
-          this.audioCapturer.stop()
-        }
+        hilog.info(DOMAIN, 'audioTest', `识别完成: ${eventMessage}`)
+        this.stopRecording()
         // 触发关键词检测
-        if (this.inputText) {
-          // 先删除之前的message_out
-          if (hasFile(this.replyFile)) {
-            fs.unlinkSync(this.replyFile)
+        const replyFile: string = this.taskStatus === 'retrieve'? this.replyFileDir + 'message_out_retrieve.json' : this.taskStatus === 'coach'? this.replyFileDir + 'message_out_aicoach_ques.json' : ''
+        if (this.inputText && this.inputText.length > 1) {
+          if (replyFile === '') {
+            hilog.error(DOMAIN, TAG, `轮询文件未设置成功`)
           }
-          this.takePhoto()
+          // 先删除之前的message_out
+          if (hasFile(replyFile)) {
+            fs.unlinkSync(replyFile)
+          }
+          if (this.taskStatus === 'coach') {
+            this.saveMessageOut(this.inputText, [], 'aicoach_ques')
+          }
           // 等待结果返回
           this.timerId = setInterval(() => {
-            if (hasFile(this.replyFile)) {
-              const ReplyFileRaw = fs.readTextSync(this.replyFile)
+            if (this.taskStatus === 'none') {
+              clearInterval(this.timerId);
+              this.timerId = null
+            }
+            // hilog.info(DOMAIN, TAG, `监听文件：${replyFile}`)
+            if (hasFile(replyFile)) {
+              const ReplyFileRaw = fs.readTextSync(replyFile)
               const ReplyData: ReplyFormat[] = JSON.parse(ReplyFileRaw)
               // 检查是否是有效的消息格式
               if (!ReplyData || !Array.isArray(ReplyData)) {
-                console.error('Message_out.json读取失败')
+                hilog.error(DOMAIN, TAG, 'Message_out.json读取失败')
               }
               // ReplyData目前设计为只有一条消息
               const ReplyItem = ReplyData[0]
               this.replyMsg = ReplyItem.content
-              this.speakChunk(this.replyMsg, Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9))
-              fs.unlinkSync(this.replyFile)
-              // 尝试跳出轮询
-              clearInterval(this.timerId);
-              this.timerId = null;
+              TTSManager.speakChunk(this.replyMsg, Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9))
+              fs.unlinkSync(replyFile)
               this.inTask = false
-              // if (this.audioCapturer) {
-              //   this.audioCapturer.start()
-              //   hilog.info(DOMAIN, TAG2, '录音重启')
-              // }
+              this.message = '已得到回复'
+              this.inputText = ''
+              this.startRecording()
+              // 跳出轮询
+              clearInterval(this.timerId);
+              this.timerId = null
             } else {
               // 继续拍照
-              this.takePhoto()
+              if (this.taskStatus === 'retrieve') {
+                this.takePhoto()
+              }
             }
-          }, 3000); // 轮询间隔3s
+          }, 1500); // 轮询间隔1s
+        } else {
+          hilog.info(DOMAIN, 'audioTest', `识别完成: 未识别到有效结果，直接重启语音输入`)
+          this.startRecording()
         }
       },
       onError: (sessionId: string, errorCode: number, errorMessage: string) => {
-        hilog.error(DOMAIN, TAG2, `识别错误: ${errorCode} - ${errorMessage}`)
-        this.isRecording = false
+        hilog.error(DOMAIN, 'audioTest', `识别错误: ${errorCode} - ${errorMessage}`)
+        this.asrEngine?.startListening(this.recognizerParams);
+        hilog.info(DOMAIN, 'audioTest', `重启asr识别`)
       }
     };
 
@@ -316,20 +280,8 @@ struct Index {
 
     // 开始识别会话
     try {
-      let audioParam: speechRecognizer.AudioInfo = {
-        audioType: 'pcm',
-        sampleRate: 16000,
-        soundChannel: 1,
-        sampleBit: 16
-      }
-
-      let recognizerParams: speechRecognizer.StartParams = {
-        sessionId: this.sessionId,
-        audioInfo: audioParam
-      };
-
       hilog.info(DOMAIN, TAG2, '录音启动')
-      this.asrEngine.startListening(recognizerParams);
+      this.asrEngine.startListening(this.recognizerParams);
     } catch (err) {
       hilog.error(DOMAIN, TAG2, `启动识别失败: ${err.message}`)
       this.isRecording = false;
@@ -349,7 +301,8 @@ struct Index {
       // 设置音频数据回调
       this.audioCapturer.on('readData', (buffer: ArrayBuffer) => {
         if (this.isRecording && this.asrEngine) {
-          // 将音频数据写入识别引擎
+          // 将音频数据写入识别引擎\
+          // hilog.info(DOMAIN, 'audioTest', '监听到语音输入');
           let uint8Array = new Uint8Array(buffer);
           this.asrEngine.writeAudio(this.sessionId, uint8Array);
         }
@@ -403,104 +356,6 @@ struct Index {
   /*
    相机与图像处理
   */
-  // async processImage(): Promise<void> {
-  // async processImage(pixelMap: image.PixelMap, inputWidth: number, inputHeight: number): Promise<image.PixelMap> {
-  async processImage(pixelMap: image.PixelMap, inputWidth: number, inputHeight: number): Promise<void> {
-    if (this.isLoading || !this.permissionGranted) {
-      hilog.warn(DOMAIN, TAG, '图像处理前置未完成')
-    }
-
-    this.isLoading = true;
-    this.message = '正在处理图片...';
-
-    try {
-      // 获取图像的实际尺寸（可能因为 desiredSize 而改变）
-      const actualInfo = await pixelMap.getImageInfo();
-      const width = actualInfo.size.width;
-      const height = actualInfo.size.height;
-
-      const buffer: ArrayBuffer = new ArrayBuffer(pixelMap.getPixelBytesNumber());
-      await pixelMap.readPixelsToBuffer(buffer);
-      const rgbaData = new Uint8Array(buffer);
-
-      let imageData: Uint8Array;
-      const totalPixels = width * height;
-      imageData = new Uint8Array(totalPixels * 3);
-
-      for (let i = 0; i < totalPixels; i++) {
-        const rgbaIndex = i * 4;
-        const rgbIndex = i * 3;
-
-        imageData[rgbIndex] = rgbaData[rgbaIndex];      // R
-        imageData[rgbIndex + 1] = rgbaData[rgbaIndex + 1]; // G
-        imageData[rgbIndex + 2] = rgbaData[rgbaIndex + 2]; // B
-        // 跳过Alpha通道
-      }
-
-      pixelMap.release();
-
-      // 调用C++库处理图片
-      const resultData: Uint8Array = handtracking.ProcessImage(
-        imageData,
-        inputWidth,
-        inputHeight,
-        3  // RGB channels
-      );
-      hilog.info(DOMAIN, TAG, `处理结果数据大小: ${resultData.byteLength}`)
-
-      // 判断结果是否有截图
-      let isCut: boolean = false
-      let resPixelMap: PixelMap
-      if (resultData.length === inputWidth*inputHeight*3) {
-        resPixelMap = await this.convertRGBtoRGBA(resultData, inputWidth, inputHeight)
-      } else {
-        isCut = true
-        let crop_size: number = Math.floor(Math.min(inputWidth, inputHeight) * 0.25)
-        resPixelMap = await this.convertRGBtoRGBA(resultData, crop_size, crop_size)
-      }
-
-      this.processedImage = 'have result';
-      this.resPixelMap = resPixelMap;
-
-      const imgName = await this.savePixelMapAsJpg(this.resPixelMap)
-      if (this.inTask) {
-        await this.saveMessageOut('', imgName)
-      } else {
-        await this.saveMessageOut(this.inputText, imgName)
-        this.inTask = true
-      }
-
-      this.message = '指尖检测完成';
-
-    } catch (error) {
-      this.message = '处理失败: ' + (error as Error).message;
-    } finally {
-      this.isLoading = false;
-    }
-  }
-
-  async convertRGBtoRGBA(rgbData: Uint8Array, targetWidth: number, targetHeight: number): Promise<image.PixelMap> {
-    // 创建 RGBA 数据：RGB + Alpha 通道
-    const rgbaData = new Uint8Array(targetWidth * targetHeight * 4);
-
-    for (let i = 0, j = 0; i < rgbData.length; i += 3, j += 4) {
-      rgbaData[j] = rgbData[i];       // R
-      rgbaData[j + 1] = rgbData[i + 1]; // G
-      rgbaData[j + 2] = rgbData[i + 2]; // B
-      rgbaData[j + 3] = 255;           // A (完全不透明)
-    }
-
-    const imageSourceOptions: image.InitializationOptions = {
-      alphaType: image.AlphaType.UNPREMUL,
-      pixelFormat: image.PixelMapFormat.RGBA_8888,
-      editable: true,
-      scaleMode: image.ScaleMode.FIT_TARGET_SIZE,
-      size: { width: targetWidth, height: targetHeight }
-    };
-
-    return await image.createPixelMap(rgbaData.buffer, imageSourceOptions);
-  }
-
   async releaseCamera() {
     try {
       if (this.previewOutput) {
@@ -570,6 +425,8 @@ struct Index {
 
       this.previewOutput = this.cameraManager.createPreviewOutput(targetPreviewProfile, this.surfaceId)
       this.photoOutput = this.cameraManager.createPhotoOutput(targetPhotoProfile)
+      hilog.info(DOMAIN, TAG, `是否支持镜像拍摄: ${this.photoOutput.isMirrorSupported()}`)
+      hilog.info(DOMAIN, TAG, `是否支持镜像拍摄: ${this.photoOutput.isMovingPhotoSupported()}`)
 
       // this.setPreviewOutputCb(this.previewOutput);
       this.setPhotoOutputCb(this.photoOutput);
@@ -610,7 +467,7 @@ struct Index {
     });
   }
 
-  setPhotoOutputCb(photoOutput: camera.PhotoOutput) {
+  async setPhotoOutputCb(photoOutput: camera.PhotoOutput) {
     // 拍照获取图片
     photoOutput.on('photoAvailable', (errCode: BusinessError, photo: camera.Photo): void => {
       hilog.info(DOMAIN, TAG, '开始执行拍照任务');
@@ -637,8 +494,25 @@ struct Index {
               height: imageInfo.size.height
             },
             rotate: 0
-          }).then((pm) => {
-            this.processImage(pm, imageInfo.size.width, imageInfo.size.height);
+          }).then(async (pm) => {
+            // 暂时不用指尖检测特性
+            // this.processImage(pm, imageInfo.size.width, imageInfo.size.height);
+            this.resPixelMap = pm
+            const imgName = await this.savePixelMapAsJpg(pm)
+            if (this.taskStatus === 'retrieve') {
+              if (this.inTask) {
+                await this.saveMessageOut('', [imgName], 'retrieve')
+              } else {
+                await this.saveMessageOut(this.inputText, [imgName], 'retrieve')
+                this.inTask = true
+              }
+            } else if (this.taskStatus === 'coach') {
+              this.imgList.push(imgName)
+              if (this.imgList.length >= 20) {
+                await this.saveMessageOut('', this.imgList, 'aicoach_imgs')
+                this.imgList = []
+              }
+            }
           }).finally(() => {
             imageSource.release();
             imageObj.release();
@@ -664,11 +538,39 @@ struct Index {
       else {
         await this.photoOutput.capture(photoSettings);
       }
-      this.message = '拍照成功';
+      this.message = '找寻中';
 
     } catch (error) {
       this.message = '拍照失败';
-      hilog.error(DOMAIN, TAG, `拍照失败: ${error}`);
+      hilog.error(DOMAIN, TAG, `拍照失败: ${error.message}`);
+    }
+  }
+
+  videoStream() {
+    try {
+      let photoSettings: camera.PhotoCaptureSetting = {
+        quality: camera.QualityLevel.QUALITY_LEVEL_MEDIUM,
+        rotation: camera.ImageRotation.ROTATION_0,
+      };
+
+      if (!this.photoOutput) {
+        hilog.error(DOMAIN, TAG, `照片输出接口未定义`);
+      }
+      else {
+        this.videoId = setInterval(() => {
+          if (this.taskStatus === 'coach') {
+            this.photoOutput?.capture(photoSettings);
+          } else {
+            // 跳出轮询
+            clearInterval(this.videoId);
+            this.videoId = null
+          }
+        }, 500); // 轮询间隔1s
+      }
+
+    } catch (error) {
+      this.message = '拍照失败';
+      hilog.error(DOMAIN, TAG, `拍照失败: ${error.message}`);
     }
   }
 
@@ -679,17 +581,17 @@ struct Index {
   async savePixelMapAsJpg(pixelMap: image.PixelMap): Promise<string> {
     const imagePacker = image.createImagePacker(); // 创建编码器
     const packOpts: image.PackingOption = {
-      format: 'image/png', // 指定JPG格式
+      format: 'image/jpeg', // 指定JPG格式
       quality: 75,          // 压缩质量（1-100）
       desiredDynamicRange: image.PackingDynamicRange.AUTO // HDR自适应
     };
-    const fileName = `res_img_${Date.now()}.png`
+    const fileName = `res_img_${Date.now()}.jpg`
     const filePath = `${this.context.filesDir}/assets/${fileName}`
     try {
       if (hasFile(filePath)) {
         fs.unlinkSync(filePath)
+        hilog.info(DOMAIN, TAG2, '原文件已删除');
       }
-      hilog.info(DOMAIN, TAG2, '原文件已删除');
       // Step 1: 将PixelMap编码为ArrayBuffer
       const jpgData: ArrayBuffer = await imagePacker.packToData(pixelMap, packOpts);
 
@@ -709,9 +611,8 @@ struct Index {
     }
   }
 
-  async saveMessageOut(chatMessage: string, imgName: string) {
+  async saveMessageOut(chatMessage: string, imgNameList: string[], task: string) {
     try {
-      const task: string = this.inputText.includes('找')? 'retrieve' : 'identify'
       const timeStamp = Date.now()
       if (!this.inTask) {
         this.curId = Date.now()
@@ -723,13 +624,15 @@ struct Index {
         timestamp: timeStamp
       }
 
-      if (imgName) {
+      let imgInfoList: ImageInfo[] = []
+      for (const imgName of imgNameList) {
         const imgInfo: ImageInfo = {
           path: imgName,
           mime: 'image/jpeg'
         }
-        msg2save.images = [imgInfo]
+        imgInfoList.push(imgInfo)
       }
+      msg2save.images = imgInfoList
 
       // 保存message_out.json
       const outputContent = JSON.stringify([msg2save])
@@ -769,53 +672,6 @@ struct Index {
   }
 
   /*
-   tts流程
-   */
-  private speakChunk(text: string, id: string) {
-    if (!this.ttsEngine || !text || text.trim().length === 0) {
-      return;
-    }
-
-    let speakListener: textToSpeech.SpeakListener = {
-      // 开始播报回调
-      onStart(requestId: string, response: textToSpeech.StartResponse) {
-        hilog.info(DOMAIN, TAG, `onStart, requestId: ${requestId} response: ${JSON.stringify(response)}`);
-      },
-      // 合成完成及播报完成回调
-      onComplete(requestId: string, response: textToSpeech.CompleteResponse) {
-        hilog.info(DOMAIN, TAG, `onComplete, requestId: ${requestId} response: ${JSON.stringify(response)}`);
-      },
-      // 停止播报回调
-      onStop(requestId: string, response: textToSpeech.StopResponse) {
-        hilog.info(DOMAIN, TAG, `onStop, requestId: ${requestId} response: ${JSON.stringify(response)}`);
-      },
-      // 返回音频流
-      onData(requestId: string, audio: ArrayBuffer, response: textToSpeech.SynthesisResponse) {
-        hilog.info(DOMAIN, TAG, `onData, requestId: ${requestId} sequence: ${JSON.stringify(response)} audio: ${JSON.stringify(audio)}`);
-      },
-      // 错误回调
-      onError(requestId: string, errorCode: number, errorMessage: string) {
-        hilog.error(DOMAIN, TAG, `onError, requestId: ${requestId} errorCode: ${errorCode} errorMessage: ${errorMessage}`);
-      }
-    }
-    // 设置回调
-    this.ttsEngine.setListener(speakListener)
-    // 设置播报相关参数
-    let extraParam: Record<string, Object> = {"queueMode": 0, "speed": 1, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
-      "audioType": "pcm", "soundChannel": 1, "playType": 1 }
-    let speakParams: textToSpeech.SpeakParams = {
-      requestId: id, // requestId在同一实例内仅能用一次，请勿重复设置
-      extraParams: extraParam
-    }
-
-    try {
-      this.ttsEngine.speak(text, speakParams);
-    } catch (err) {
-      console.error(`error code: ${err.code}, message: ${err.message}.`)
-    }
-  }
-
-  /*
    页面相关内容
    */
   async onPageHide() {
@@ -840,165 +696,175 @@ struct Index {
       this.asrEngine.shutdown()
       this.asrEngine = undefined
     }
-    if (this.ttsEngine) {
-      this.ttsEngine.shutdown()
-      this.ttsEngine = undefined
-    }
+    TTSManager.clearTTS()
     this.clearFolder(`${this.context.filesDir}/assets`)
     this.clearFolder(`${this.context.filesDir}/in`)
   }
 
   build(): void {
-    Column({ space: -10 }) {
-      // 显示当前状态信息
-      Text(this.message)
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .margin({ top: 50 })
-
-      // 显示原始图片
-      Stack() {
-        XComponent({
-          id: 'camera_preview',
-          type: 'surface',
-          controller: this.myController
-        })
-          .onLoad(async () => {
-            await this.initPermissions();
-            this.surfaceId = this.myController.getXComponentSurfaceId();
-            hilog.info(DOMAIN, TAG, `xCompomnet initializing`)
-            this.myController.setXComponentSurfaceSize({ surfaceWidth: 1920, surfaceHeight: 1080 })
-            this.cameraPreview();
-          })
-          // .renderFit(RenderFit.RESIZE_CONTAIN)
-          .width(300)
-          .height(250)
-          .backgroundColor(Color.Black)
-      }
-
-      // 显示输入文字
-      Column() {
-        if (!this.inputText) {
-          Text('输入文本')
-            .fontSize(12)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-        } else {
-          Text(this.inputText)
-            .fontSize(12)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-        }
-      }
-      .width(300)
-      .height(30)
-      .backgroundColor(Color.White)
-      .border({ width: 1, color: Color.Gray })
-      .margin({ top: 10 })
-
-      // 显示处理后的图片
-      if (this.processedImage) {
-        Image(this.resPixelMap)
-          .width(300)
-          .height(200)
-          .objectFit(ImageFit.Contain)
-          .border({ width: 1, color: Color.Green })
-          .margin({ top: 10 })
-      } else {
-        Column() {
-          Text('处理后图片将显示在这里')
-            .fontSize(16)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-            .margin({ top: 90 })
-        }
-        .width(300)
-        .height(200)
-        .backgroundColor(Color.White)
-        .border({ width: 1, color: Color.Gray })
-        .margin({ top: 10 })
-      }
-
-      // 显示输出文字
-      Scroll() {
-        Column() {
-          if (!this.replyMsg) {
-            Text('输出文本')
-              .fontSize(10)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          } else {
-            Text(this.replyMsg)
-              .fontSize(10)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          }
-        }
-        .width('100%')
-      }
-      .width(300)
-      .height(100)
-      .backgroundColor(Color.White)
-      .border({ width: 1, color: Color.Gray })
-      .margin({ top: 10 })
-
-      // 权限提示
-      if (!this.permissionGranted) {
-        Text('需要文件访问权限才能运行指尖检测')
-          .fontSize(14)
-          .fontColor(Color.Red)
+    Column({ space: 0 }) {
+      Flex({ direction: FlexDirection.Column, justifyContent: FlexAlign.SpaceBetween }) {
+        // 显示当前状态信息
+        Text(this.message)
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
           .textAlign(TextAlign.Center)
           .width('100%')
           .margin({ top: 10 })
-      }
-      // 显示状态信息
-      // if (this.isLoading) {
-      //   LoadingProgress()
-      //     .color(Color.Blue)
-      //     .width(50)
-      //     .height(50)
-      //     .margin({ top: 20 })
-      // }
 
-      // 启动按钮
-      Button(this.isListening ? '监听中...' : '开始监听')
-        .width(200)
-        .height(50)
-        // .backgroundColor(this.isLoading || !this.permissionGranted ? Color.Gray : Color.Blue)
-        .backgroundColor(Color.Blue)
-        // .enabled(!this.isLoading && this.permissionGranted)
-        .onClick(() => {
-          if (!this.isLoading && this.permissionGranted) {
-            if (this.isListening) {
-              this.isListening = false
-              this.message = '点击重新开始聆听'
-              this.stopRecording()
-              // if (this.intervalId != null) {
-              //   clearInterval(this.intervalId)
-              //   this.intervalId = null
-              // }
-            } else {
-              this.isListening = true
-              this.message = '聆听中'
-              this.startRecording()
-              // if (!this.intervalId) {
-              //   this.intervalId = setInterval(() => {
-              //     this.takePhoto();
-              //   }, 2000)
-              //   hilog.info(DOMAIN, TAG2, `创建循环id: ${this.intervalId}`)
-              // }
+          Scroll() {
+            Column() {
+              // 显示原始图片
+              Stack() {
+                XComponent({
+                  id: 'camera_preview',
+                  type: 'surface',
+                  controller: this.myController
+                })
+                  .onLoad(async () => {
+                    await this.initPermissions();
+                    this.surfaceId = this.myController.getXComponentSurfaceId();
+                    hilog.info(DOMAIN, TAG, `xCompomnet initializing`)
+                    this.myController.setXComponentSurfaceSize({ surfaceWidth: 1920, surfaceHeight: 1080 })
+                    this.cameraPreview();
+                  })
+                  .width(300)
+                  .height(250)
+                  .backgroundColor(Color.Black)
+              }
+
+              // 显示输入文字
+              Column() {
+                if (!this.inputText) {
+                  Text('输入文本')
+                    .fontSize(12)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                } else {
+                  Text(this.inputText)
+                    .fontSize(12)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                }
+              }
+              .width(300)
+              .height(30)
+              .backgroundColor(Color.White)
+              .border({ width: 1, color: Color.Gray })
+              .margin({ top: 10 })
+
+              // 显示过程信息
+              if (this.resPixelMap) {
+                Image(this.resPixelMap)
+                  .width(300)
+                  .height(200)
+                  .objectFit(ImageFit.Contain)
+                  .border({ width: 1, color: Color.Green })
+                  .margin({ top: 10 })
+              } else {
+                Column() {
+                  Text('处理后信息将显示在这里')
+                    .fontSize(16)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .margin({ top: 90 })
+                }
+                .width(300)
+                .height(200)
+                .backgroundColor(Color.White)
+                .border({ width: 1, color: Color.Gray })
+                .margin({ top: 10 })
+              }
+
+              // 显示输出文字
+              Scroll() {
+                Column() {
+                  if (!this.replyMsg) {
+                    Text('输出文本')
+                      .fontSize(10)
+                      .textAlign(TextAlign.Center)
+                      .width('100%')
+                  } else {
+                    Text(this.replyMsg)
+                      .fontSize(10)
+                      .textAlign(TextAlign.Center)
+                      .width('100%')
+                  }
+                }
+                .width('100%')
+              }
+              .width(300)
+              .height(100)
+              .backgroundColor(Color.White)
+              .border({ width: 1, color: Color.Gray })
+              .margin({ top: 10 })
             }
+            .width('100%')
           }
-        })
+          .scrollBar(BarState.Auto) // 可选：设置滚动条状态
+          .scrollable(ScrollDirection.Vertical) // 设置滚动方向为垂直
+
+        // 权限提示
+        if (!this.permissionGranted) {
+          Text('需要文件访问权限才能运行指尖检测')
+            .fontSize(14)
+            .fontColor(Color.Red)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .margin({ top: 10 })
+        }
+
+        // 找物启动按钮
+        Row() {
+          Button(this.taskStatus === 'retrieve' ? '停止找物' : '开始找物')
+            .width(150)
+            .height(50)
+            .backgroundColor(this.taskStatus === 'none' ? Color.Blue : this.taskStatus === 'retrieve' ? Color.Red : Color.Gray)
+            .enabled(this.taskStatus === 'none' || this.taskStatus === 'retrieve')
+            .onClick(() => {
+              if (this.taskStatus === 'retrieve') {
+                this.taskStatus = 'none'
+                if (!this.isLoading && this.permissionGranted) {
+                    this.message = '选择你的任务'
+                    this.stopRecording()
+                  }
+              } else {
+                this.taskStatus = 'retrieve'
+                this.message = '找物助手工作中'
+                this.startRecording()
+              }
+            })
+
+          // coach启动按钮
+          Button(this.taskStatus === 'coach'? '停止训练' : '开始训练')
+            .width(150)
+            .height(50)
+            .backgroundColor(this.taskStatus === 'none' ? Color.Blue : this.taskStatus === 'coach' ? Color.Red : Color.Gray)
+            .enabled(this.taskStatus === 'none' || this.taskStatus === 'coach')
+            .onClick(() => {
+              if (this.taskStatus === 'coach') {
+                this.taskStatus = 'none'
+                this.message = '选择你的任务'
+                this.stopRecording()
+              } else {
+                this.taskStatus = 'coach'
+                this.message = 'ai教练工作中'
+                this.videoStream()
+                this.startRecording()
+              }
+            })
+        }
+        .width('100%')  // 设置Row占满全宽
+        .justifyContent(FlexAlign.SpaceBetween)  // 两端对齐
+        .padding(20)
         .margin({ top: 15 })
+      }
+      .translate({ y: -30 })
+      .width('100%')
+      .height('100%')
+      .padding(20)
+      .backgroundColor(Color.White)
     }
-    .translate({y: -40})
-    .width('100%')
-    .height('100%')
-    .padding(20)
-    .backgroundColor(Color.White)
   }
 }
 

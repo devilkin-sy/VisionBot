@@ -2,9 +2,9 @@ import audio from '@ohos.multimedia.audio';
 import hilog from '@ohos.hilog';
 
 const TAG: string = 'AudioDeviceManager';
-const DOMAIN: number = 0xD001234;
+const DOMAIN: number = 0xFF00;
 
-export default class AudioDeviceManager {
+export default class audioDeviceManager {
   private audioSessionManager: audio.AudioSessionManager;
   private audioRoutingManager: audio.AudioRoutingManager;
   private currentDevice?: audio.AudioDeviceDescriptor;
@@ -106,4 +106,4 @@ export default class AudioDeviceManager {
   }
 }
 
-export const audioDeviceManager = new AudioDeviceManager();
+export const AudioDeviceManager = new audioDeviceManager();
