@@ -516,7 +516,7 @@ struct Index {
   }
 
   // 核心发送消息逻辑（不处理 isLoading 状态）
-  private async executeSendMessageWithProvider(provider: OpenAICompatProvider): Promise<SendResult> {
+  private async executeSendMessageWithProvider(provider: OpenAICompatProvider, noHistory: boolean = false): Promise<SendResult> {
     // 创建包含文字和图像的用户消息
     const userMessage = new ChatMessage(
       MessageRole.USER,
@@ -538,14 +538,23 @@ struct Index {
 
     try {
       const protocolMessages: ProtocolMessage[] = []
-      for (let i = 0; i < this.messages.length; i++) {
-        const m = this.messages[i]
-        if (!m.isLoading) {
-          const pm = new ProtocolMessage()
-          pm.role = m.role === MessageRole.USER ? 'user' : 'assistant'
-          pm.content = m.content
-          pm.images = m.images
-          protocolMessages.push(pm)
+
+      if (noHistory) { // 只带当前提问
+        const pm = new ProtocolMessage()
+        pm.role = 'user'
+        pm.content = userMessage.content
+        pm.images = userMessage.images
+        protocolMessages.push(pm)
+      } else { // 将this.messages所有历史信息放入
+        for (let i = 0; i < this.messages.length; i++) {
+          const m = this.messages[i]
+          if (!m.isLoading) {
+            const pm = new ProtocolMessage()
+            pm.role = m.role === MessageRole.USER ? 'user' : 'assistant'
+            pm.content = m.content
+            pm.images = m.images
+            protocolMessages.push(pm)
+          }
         }
       }
 
@@ -751,7 +760,11 @@ struct Index {
     } else {
       console.info(`new Retrieve task: id - ${msgId}, completed - ${this.completedTasksById[msgId]}`)
     }
-    
+
+    const isRetrieveTask = msgTask && msgTask.toLowerCase() === 'retrieve'
+    const isAicoachImgsTask = msgTask && msgTask.toLowerCase() === 'aicoach_imgs'
+    const isAicoachQuesTask = msgTask && msgTask.toLowerCase() === 'aicoach_ques'
+
     // 获取或创建对应的provider
     let provider: OpenAICompatProvider
     if (this.providersById[msgId]) {
@@ -762,10 +775,18 @@ struct Index {
       // 新id，创建新provider
       const systemPrompt = this.getSystemPromptForTask(msgTask)
       provider = new OpenAICompatProvider(this.apiKey, this.apiBase, systemPrompt)
-      provider.setUseResponsesAPI(this.useResponseAPI)
+
+      if (isRetrieveTask) {
+        provider.setUseResponsesAPI(true) // retrieve使用response API
+      } else if (isAicoachImgsTask || isAicoachQuesTask) {
+        provider.setUseResponsesAPI(false) // aicoach使用chat API，由this.aicoachMem管理记忆
+      } else {
+        provider.setUseResponsesAPI(this.useResponseAPI)
+      }
+
       provider.setEnableThinking(this.enableThinking)
       this.providersById[msgId] = provider
-      console.info(`Created new provider for id: ${msgId} with task: ${msgTask}`)
+      console.info(`Created new provider for id: ${msgId} with task: ${msgTask}, useResponsesAPI: ${isRetrieveTask}`)
     }
     
     // 处理图片（如果有）
@@ -792,7 +813,6 @@ struct Index {
     }
 
     // 检查是否是retrieve任务且队列中已有同id的任务
-    const isRetrieveTask = msgTask && msgTask.toLowerCase() === 'retrieve'
     const existingTaskIndex = this.taskQueue.findIndex(item => item.id === msgId)
 
     if (isRetrieveTask && existingTaskIndex !== -1) {
@@ -862,17 +882,17 @@ struct Index {
     const outDir = `${this.context.filesDir}/out`
 
     if (task.task && task.task.toLowerCase() === 'aicoach_imgs') {
-      await this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`)
+      this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`) // async!!
       return
     }
 
     if (task.task && task.task.toLowerCase() === 'aicoach_ques') {
-      await this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`)
+      this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`) // async!!
       return
     }
 
     if (task.task && task.task.toLowerCase() === 'retrieve') {
-      await this.executeRetrieveTask(task, `${outDir}/message_out_retrieve.json`)
+      await this.executeRetrieveTask(task, `${outDir}/message_out_retrieve.json`) // sync!!
       return
     }
 
@@ -908,7 +928,7 @@ struct Index {
       this.inputText = task.content || '请分析当前健身动作'
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, true)
       this.inputText = ''
       this.selectedImages = []
       const analysis = result.content
@@ -951,7 +971,7 @@ struct Index {
       this.inputText = prompt
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, true)
       this.inputText = ''
       this.selectedImages = []
       const answer = result.content

@@ -98,8 +98,17 @@ export class OpenAICompatProvider {
   ): RequestBody {
     const requestBody = new RequestBody()
     requestBody.model = model
-    requestBody.messages = this.stripSystemParts(messages)
-    
+    let openAIMessages = this.stripSystemParts(messages)
+
+    if (this.systemPrompt !== null) {
+      const systemMsg = new OpenAIMessage()
+      systemMsg.role = 'system'
+      systemMsg.content = this.systemPrompt
+      openAIMessages = [systemMsg].concat(openAIMessages)
+    }
+
+    requestBody.messages = openAIMessages
+
     // 添加thinking参数，格式与responses API一致
     const thinkingConfig = new ThinkingConfig()
     thinkingConfig.type = this.enableThinking ? 'enabled' : 'disabled'
