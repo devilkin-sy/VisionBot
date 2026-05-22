@@ -625,12 +625,15 @@ struct Index {
           "在接下来的每一个操作回合，你必须严格按照要求输出以下格式：\n" +
           "<answer>{是否找到物体}</answer>\n" +
           "<info>{相关信息}</info>\n" +
+          "<valid>{是否为“寻找某物体”的明确任务}</valid>\n" +
           "\n" +
           "必须遵循的规则：\n" +
           "1. 注意回答格式,一定不要漏掉<answer>等符号。\n" +
-          "2. “是否找到物体”项取值仅包含：yes/no。\n" +
-          "3. “相关信息”包含简单的分析，如“【物品】在桌子上的蓝色笔记本电脑右边”。\n" +
-          "4. 描述位置信息的时候，不要用“【物品】在图片的右下角位置”这种绝对位置信息，而是用其他物品作为参照物描述位置信息，例如“【物品】在桌子上的蓝色笔记本电脑右边。”\n"
+          "2. “answer”项取值仅包含：yes/no。\n" +
+          "3. “info”项包含简单的分析，如“【物品】在桌子上的蓝色笔记本电脑右边”。\n" +
+          "4. “valid”项取值仅包含：yes/no。\n" +
+          "5. 只要曾经具备查找目标，valid即为yes。\n" +
+          "6. 描述位置信息的时候，不要用“【物品】在图片的右下角位置”这种绝对位置信息，而是用其他物品作为参照物描述位置信息，例如“【物品】在桌子上的蓝色笔记本电脑右边。”\n"
       case 'aicoach_imgs':
         return '你是健身动作识别AI。你会收到同一个10秒时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
           '请对整个窗口的健身活动进行整理与分析，并只返回JSON（不要任何额外文字）。\n' +
@@ -1042,9 +1045,10 @@ struct Index {
 
     const answerMatch = response.match(/<answer>(.*?)<\/answer>/s);
     const infoMatch = response.match(/<info>(.*?)<\/info>/s);
+    const validMatch = response.match(/<valid>(.*?)<\/valid>/s);
 
     const infoMatch_str = infoMatch ? infoMatch[1].trim() : ''
-    if (!answerMatch || !(answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')) {
+    if ((!answerMatch || !(answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')) || (!validMatch || !(validMatch[1].trim()==='yes' || validMatch[1].trim()==='no'))) {
       console.error('无法解析AI响应:', response);
       return {
         answer: false,
@@ -1052,7 +1056,7 @@ struct Index {
       }
     } else {
       return {
-        answer: answerMatch[1].trim()==='yes',
+        answer: answerMatch[1].trim()==='yes' || validMatch[1].trim()==='no',
         info: infoMatch_str
       }
     }
