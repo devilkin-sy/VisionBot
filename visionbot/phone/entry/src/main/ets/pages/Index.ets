@@ -234,7 +234,9 @@ struct Index {
     Column() {
       this.buildHeader()
       this.buildMessageList()
-      this.buildInputArea()
+      if (!this.enableBackgroundPolling) {
+        this.buildInputArea() // this.enableBackgroundPolling开启，即后台服务模式下，不显示聊天组件
+      }
     }
     .width('100%')
     .height('100%')
@@ -245,7 +247,7 @@ struct Index {
   buildHeader() {
     Row() {
       Column() {
-        Text('后台服务')
+        Text(!this.enableBackgroundPolling ? '前台模式' : '后台模式')
           .fontColor('#182431')
           .fontSize(10)
           .fontWeight(FontWeight.Bold)
@@ -265,26 +267,39 @@ struct Index {
           })
       } .margin(4)
 
-      Column() {
-        Text('OH Claw')
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-        
-        // 显示当前配置名称，使用小点、浅色样式
-        if (this.currentConfigName) {
-          Text('• ' + this.currentConfigName)
-            .fontSize(12)
-            .fontColor('#999999')
-            .margin({ top: 2 })
+      if (!this.enableBackgroundPolling) {
+        Column() {
+          Text('OH Chatbot')  // 前台聊天模式title
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+
+          // 显示当前配置名称，使用小点、浅色样式
+          if (this.currentConfigName) {
+            Text('• ' + this.currentConfigName)
+              .fontSize(12)
+              .fontColor('#999999')
+              .margin({ top: 2 })
+          }
         }
+        .layoutWeight(1)
+      } else {
+        Column() {
+          Text('VisionBot Service')  // 后台服务模式title
+            .fontSize(25)
+            .fontWeight(FontWeight.Bold)
+        }
+        .layoutWeight(1)
       }
-      .layoutWeight(1)
-      
-      Button('设置')
-        .fontSize(14)
-        .onClick(() => {
-          router.push({ url: 'pages/Settings' })
-        })
+
+      if (!this.enableBackgroundPolling) {
+        Button('设置')
+          .fontSize(14)
+          .onClick(() => {
+            router.push({ url: 'pages/Settings' })
+          })
+      } else {
+        Blank()
+      }
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
@@ -294,10 +309,25 @@ struct Index {
 
 
 
+  private getDisplayMessages(): ChatMessage[] {
+    if (!this.enableBackgroundPolling) {
+      return this.messages
+    }
+    return this.messages.filter((msg: ChatMessage) => { // 后台模式仅显示后台任务相关消息
+      if (msg.role === MessageRole.USER) {
+        return false
+      }
+      if (msg.task === 'chat') {
+        return false
+      }
+      return true
+    })
+  }
+
   @Builder
   buildMessageList() {
     List({ scroller: this.scroller }) {
-      ForEach(this.messages, (msg: ChatMessage) => {
+      ForEach(this.getDisplayMessages(), (msg: ChatMessage) => {
         ListItem() {
           this.buildMessageItem(msg)
         }
@@ -312,11 +342,18 @@ struct Index {
   @Builder
   buildMessageItem(msg: ChatMessage) {
     Row() {
-      if (msg.role === MessageRole.USER) {
+      if (msg.role === MessageRole.USER && !this.enableBackgroundPolling) {
         Blank()
       }
 
       Column() {
+        if (this.enableBackgroundPolling && msg.task && msg.task !== 'chat') {
+          Text(msg.task)
+            .fontSize(20)
+            .fontColor('#888888')
+            .margin({ bottom: 2 })
+        }
+
         if (msg.isLoading) {
           LoadingProgress()
             .width(24)
@@ -338,17 +375,18 @@ struct Index {
           // 显示文字内容
           if (msg.content) {
             Text(msg.content)
-              .fontSize(16)
+              .fontSize(!this.enableBackgroundPolling ? 16 : 25)
               .fontColor(msg.role === MessageRole.USER ? '#FFFFFF' : '#000000')
           }
         }
       }
       .padding(12)
       .borderRadius(12)
-      .backgroundColor(msg.role === MessageRole.USER ? '#ff06c316' : '#59dadada')
-      .constraintSize({ maxWidth: '80%' })
+      .backgroundColor(!this.enableBackgroundPolling ? (msg.role === MessageRole.USER ? '#ff06c316' : '#59dadada') : '#59dadada')
+      .constraintSize({ maxWidth: !this.enableBackgroundPolling ? '80%' : '100%' })
+      .width(!this.enableBackgroundPolling ? undefined : '100%')
 
-      if (msg.role === MessageRole.ASSISTANT) {
+      if (msg.role === MessageRole.ASSISTANT && !this.enableBackgroundPolling) {
         Blank()
       }
     }
@@ -497,11 +535,11 @@ struct Index {
     }
   }
 
-  private async sendMessage(): Promise<SendResult> {
-    return this.sendMessageWithProvider(this.provider!)
+  private async sendMessage(task?: string): Promise<SendResult> {
+    return this.sendMessageWithProvider(this.provider!, task)
   }
 
-  private async sendMessageWithProvider(provider: OpenAICompatProvider): Promise<SendResult> {
+  private async sendMessageWithProvider(provider: OpenAICompatProvider, task?: string): Promise<SendResult> {
     // 检查是否有文字或图像可以发送
     if ((!this.inputText.trim() && this.selectedImages.length === 0) || this.isLoading) {
       return { content: '', loadingMsgIndex: -1 }
@@ -509,7 +547,7 @@ struct Index {
 
     this.isLoading = true
     try {
-      return await this.executeSendMessageWithProvider(provider)
+      return await this.executeSendMessageWithProvider(provider, false, task)
     } finally {
       this.isLoading = false
       this.scrollToBottom()
@@ -517,16 +555,17 @@ struct Index {
   }
 
   // 核心发送消息逻辑（不处理 isLoading 状态）
-  private async executeSendMessageWithProvider(provider: OpenAICompatProvider, noHistory: boolean = false): Promise<SendResult> {
+  private async executeSendMessageWithProvider(provider: OpenAICompatProvider, noHistory: boolean = false, task?: string): Promise<SendResult> {
     // 创建包含文字和图像的用户消息
     const userMessage = new ChatMessage(
       MessageRole.USER,
       this.inputText.trim(),
-      [...this.selectedImages]
+      [...this.selectedImages],
+      task || 'chat'
     )
     this.messages.push(userMessage)
 
-    const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, '')
+    const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, '', [], task || 'chat')
     assistantMessage.isLoading = true
     this.messages.push(assistantMessage)
     const loadingMsgIndex = this.messages.length - 1
@@ -942,12 +981,12 @@ struct Index {
       this.selectedImages = [...task.images]
 
       // 使用指定的provider发送消息
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, false, task.task)
       this.inputText = '' // sengMessage()中没清理掉，手动处理
       this.selectedImages = []  // sengMessage()中没清理掉，手动处理
       console.info(`Q: ${task.content} | A: ${result.content}`)
 
-      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content)
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content, [], task.task || 'chat')
       assistantMessage.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMessage
 
@@ -964,7 +1003,7 @@ struct Index {
       this.inputText = task.content || '请分析当前健身动作'
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const analysis = result.content
@@ -972,7 +1011,7 @@ struct Index {
       this.aicoachMem.push(analysis)
       console.info(`aicoach_imgs analysis: ${analysis}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis)
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis, [], task.task || 'aicoach_imgs')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -1007,14 +1046,14 @@ struct Index {
       this.inputText = prompt
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const answer = result.content
 
       console.info(`aicoach_ques answer: ${answer}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer)
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicoach_ques')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -1042,7 +1081,7 @@ struct Index {
       this.inputText = task.content || '请分析当前牌局'
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const analysis = result.content
@@ -1050,7 +1089,7 @@ struct Index {
       this.aicardMem.push(analysis)
       console.info(`aicard_imgs analysis: ${analysis}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis)
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis, [], task.task || 'aicard_imgs')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -1084,14 +1123,14 @@ struct Index {
       this.inputText = prompt
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const answer = result.content
 
       console.info(`aicard_ques answer: ${answer}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer)
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicard_ques')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -1122,7 +1161,7 @@ struct Index {
       }
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, false, task.task)
       this.inputText = ''
       this.selectedImages = []
       console.info(`Retrieve Q: ${task.content} | A: ${result.content}`)
@@ -1142,7 +1181,7 @@ struct Index {
         }
       }
 
-      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply, [], task.task || 'retrieve')
       assistantMessage.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMessage
 
