@@ -92,6 +92,7 @@ struct Index {
   private completedTasksById: Record<string, boolean> = {}; // 按id管理任务完成状态字典
   private taskQueue: TaskQueueItem[] = []; // 任务队列
   private aicoachMem: string[] = []; // aicoach记忆列表，持续记录运动反馈
+  private aicardMem: string[] = []; // aicard记忆列表，持续记录牌局分析
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
@@ -657,8 +658,31 @@ struct Index {
           '}'
       case 'aicoach_ques':
         return "你是一个专业健身教练。你将收到用户的健身数据记录，及用户的提问。请结合健身记录为用户提供解答。\n" +
-          "请使用纯文本，不要使用markdown排版。回答要简洁明确。"
-          default:
+          "请使用纯文本，不要使用markdown排版。**请保持回答准确、简短**。"
+      case 'aicard_imgs': // KEY：记牌
+        return '你是掼蛋记牌AI。你会收到同一个时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
+          '请识别并记录窗口内发生的所有关键牌局事件，用于后续记牌与策略分析。只返回JSON（不要任何额外文字）。\n' +
+          'JSON格式：\n' +
+          '{\n' +
+          '  phase: 牌局阶段（发牌/出牌中/进贡还贡/结算/等待/unknown）, \n' +
+          '  round: 当前轮次（整数，从1开始，null if unknown）, \n' +
+          '  events: [\n' +
+          '    {\n' +
+          '      player: 玩家位置（上家/下家/对家/自己/unknown）, \n' +
+          '      action: 行为（出牌/过牌/进贡/还贡/抗贡/接风/报牌/其他）, \n' +
+          '      cards: 具体牌面（如：33344、10JQKA、大王小王，无则填null）, \n' +
+          '      hand_type: 牌型（单张/对子/三张/三带二/顺子/同花顺/炸弹/天王炸/其他/null）\n' +
+          '    }\n' +
+          '  ], \n' +
+          '  moving: 牌局是否在进行中（boolean）, \n' +
+          '  confidence: 整体置信度（0-1）, \n' +
+          '  description: 本窗口整体描述（1句话，如：上家出三带二，对家过牌，自己接风出顺子）\n' +
+          '}'
+      case 'aicard_ques':
+        return "你是一个专业掼蛋教练。你将收到用户的牌局记录（含各玩家出牌历史、剩余牌估算等），及用户的提问。\n" +
+          "请基于记牌信息为用户提供精准的出牌建议、牌型分析或局势判断。\n" +
+          "请使用**纯文本**，不要使用markdown排版，不要使用特殊标记（你的文本会被系统朗读）。**请保持回答准确、简短，直击要点**。"
+      default:
         return defaultPrompt
     }
   }
@@ -764,6 +788,8 @@ struct Index {
     const isRetrieveTask = msgTask && msgTask.toLowerCase() === 'retrieve'
     const isAicoachImgsTask = msgTask && msgTask.toLowerCase() === 'aicoach_imgs'
     const isAicoachQuesTask = msgTask && msgTask.toLowerCase() === 'aicoach_ques'
+    const isAicardImgsTask = msgTask && msgTask.toLowerCase() === 'aicard_imgs'
+    const isAicardQuesTask = msgTask && msgTask.toLowerCase() === 'aicard_ques'
 
     // 获取或创建对应的provider
     let provider: OpenAICompatProvider
@@ -778,7 +804,7 @@ struct Index {
 
       if (isRetrieveTask) {
         provider.setUseResponsesAPI(true) // retrieve使用response API
-      } else if (isAicoachImgsTask || isAicoachQuesTask) {
+      } else if (isAicoachImgsTask || isAicoachQuesTask || isAicardImgsTask || isAicardQuesTask) {
         provider.setUseResponsesAPI(false) // aicoach使用chat API，由this.aicoachMem管理记忆
       } else {
         provider.setUseResponsesAPI(this.useResponseAPI)
@@ -882,12 +908,22 @@ struct Index {
     const outDir = `${this.context.filesDir}/out`
 
     if (task.task && task.task.toLowerCase() === 'aicoach_imgs') {
-      this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`) // async!!
+      this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`)
       return
     }
 
     if (task.task && task.task.toLowerCase() === 'aicoach_ques') {
-      this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`) // async!!
+      this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`)
+      return
+    }
+
+    if (task.task && task.task.toLowerCase() === 'aicard_imgs') {
+      this.executeAicardImgsTask(task, `${outDir}/message_out_aicard_imgs.json`)
+      return
+    }
+
+    if (task.task && task.task.toLowerCase() === 'aicard_ques') {
+      this.executeAicardQuesTask(task, `${outDir}/message_out_aicard_ques.json`)
       return
     }
 
@@ -999,6 +1035,83 @@ struct Index {
     }
   }
 
+  private async executeAicardImgsTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicard_imgs task for id: ${task.id}`)
+
+      this.inputText = task.content || '请分析当前牌局'
+      this.selectedImages = [...task.images]
+
+      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      this.inputText = ''
+      this.selectedImages = []
+      const analysis = result.content
+
+      this.aicardMem.push(analysis)
+      console.info(`aicard_imgs analysis: ${analysis}`)
+
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis)
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: analysis,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicard_imgs error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `分析失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
+  private async executeAicardQuesTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicard_ques task for id: ${task.id}`)
+
+      const context = this.buildAicardContext()
+      const question = task.content || '请分析当前牌局形势'
+      const prompt = context.length > 0
+        ? `以下是之前的牌局分析记录：\n${context}\n\n用户问题：${question}`
+        : `暂无牌局分析记录\n用户问题：${question}`
+
+      this.inputText = prompt
+      this.selectedImages = [...task.images]
+
+      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      this.inputText = ''
+      this.selectedImages = []
+      const answer = result.content
+
+      console.info(`aicard_ques answer: ${answer}`)
+
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer)
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: answer,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicard_ques error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `回答失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
   // 处理retrieve任务：发送消息，解析<answer>/<info>，写入message_out
   private async executeRetrieveTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
@@ -1058,6 +1171,10 @@ struct Index {
   // 构建aicoach记忆上下文字符串
   private buildAicoachContext(): string {
     return this.aicoachMem.length > 0 ? this.aicoachMem.join('\n') : ''
+  }
+
+  private buildAicardContext(): string {
+    return this.aicardMem.length > 0 ? this.aicardMem.join('\n') : ''
   }
 
   private resolveAnswer_Retrieve(response: string): RetrieveResult {
