@@ -62,17 +62,18 @@ export default class ttsManager {
     // 设置回调
     this.ttsEngine.setListener(speakListener)
     // 设置播报相关参数
-    let extraParam: Record<string, Object> = {"queueMode": 0, "speed": 1, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
-      "audioType": "pcm", "soundChannel": 1, "playType": 1 }
+    let extraParam: Record<string, Object> = {"queueMode": 1, "speed": 1.2, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
+      "audioType": "pcm", "soundChannel": 2, "playType": 1 }
     let speakParams: textToSpeech.SpeakParams = {
       requestId: id, // requestId在同一实例内仅能用一次，请勿重复设置
       extraParams: extraParam
     }
 
     try {
+      hilog.info(DOMAIN, TAG, `当前文本：${text}`)
       this.ttsEngine.speak(text, speakParams);
     } catch (err) {
-      console.error(`error code: ${err.code}, message: ${err.message}.`)
+      hilog.error(DOMAIN, TAG, `error code: ${err.code}, message: ${err.message}.`)
     }
   }
 

@@ -15,6 +15,7 @@ import { AudioDeviceManager } from '../tools/audioManager'
 import { ModelFileManager } from '../tools/modelFileManager'
 import { TTSManager } from '../tools/ttsManager'
 import { FingerDetector } from '../tools/fingerDetector'
+import MultiCameraPage from './MultiCameraPage'
 
 const TAG: string = 'mytest';
 const DOMAIN: number = 0xFF00;
@@ -54,11 +55,12 @@ struct Index {
   @State replyMsg: string = '' // message_out内容
   @State isCameraMuted: boolean = false
   @State taskStatus: string = 'none'
+  @State @Watch('onCameraChanged') selectedCamera: number = 0
 
   private surfaceId: string = '';
   private timerId: number | null = null;
   private videoId: number | null = null;
-  private cameraManager: camera.CameraManager | null = null;
+  @Provide cameraManager: camera.CameraManager | null = null;
   private cameraInput: camera.CameraInput | null = null;
   private photoOutput: camera.PhotoOutput | null = null;
   private previewOutput: camera.PreviewOutput | null = null;
@@ -97,6 +99,14 @@ struct Index {
     sessionId: this.sessionId,
     audioInfo: this.audioParam
   }
+  private multiCameraPageController: CustomDialogController = new CustomDialogController({
+    builder: MultiCameraPage({ selectedCamera: $selectedCamera}),
+    autoCancel: false,
+    customStyle: true
+  })
+  private onCameraChanged() {
+    this.cameraPreview(this.selectedCamera)
+  }
 
   /*
    初始化相关配置
@@ -104,17 +114,17 @@ struct Index {
   async aboutToAppear() {
     await this.initPermissions();
     // 初始化模型
-    ModelFileManager.initModelFile();
-    FingerDetector.initHandTracking();
+    // ModelFileManager.initModelFile();
     // 初始化相机服务
     await this.initCamera();
     this.initEngine();
     TTSManager.initTtsEngine()
     // 设置音频输出设备，优先眼镜
     await AudioDeviceManager.refreshDevices()
+    hilog.info(DOMAIN, TAG, `可用设备: ${AudioDeviceManager.getDeviceList()}`)
     const deviceList = AudioDeviceManager.getDeviceList()
     // 找一下deviceList里面眼镜设备对应的displayname，到下面做查找
-    const targetDevice = deviceList.find(device => device.displayName === 'ai glass')
+    const targetDevice = deviceList.find(device => device.displayName === 'AI Glasses')
     if (targetDevice) {
       AudioDeviceManager.selectInputDevice(targetDevice)
     }
@@ -205,7 +215,8 @@ struct Index {
         hilog.info(DOMAIN, 'audioTest', `识别完成: ${eventMessage}`)
         this.stopRecording()
         // 触发关键词检测
-        const replyFile: string = this.taskStatus === 'retrieve'? this.replyFileDir + 'message_out_retrieve.json' : this.taskStatus === 'coach'? this.replyFileDir + 'message_out_aicoach_ques.json' : ''
+        const replyFile: string = this.taskStatus === 'retrieve'? this.replyFileDir + 'message_out_retrieve.json' : this.taskStatus === 'coach'? this.replyFileDir + 'message_out_aicoach_ques.json' :
+        this.taskStatus === 'poker'? this.replyFileDir + 'message_out_aicard_ques.json' : ''
         if (this.inputText && this.inputText.length > 1) {
           if (replyFile === '') {
             hilog.error(DOMAIN, TAG, `轮询文件未设置成功`)
@@ -216,6 +227,9 @@ struct Index {
           }
           if (this.taskStatus === 'coach') {
             this.saveMessageOut(this.inputText, [], 'aicoach_ques')
+          }
+          if (this.taskStatus === 'poker') {
+            this.saveMessageOut(this.inputText, [], 'aicard_ques')
           }
           // 等待结果返回
           this.timerId = setInterval(() => {
@@ -249,7 +263,7 @@ struct Index {
                 this.takePhoto()
               }
             }
-          }, 1500); // 轮询间隔1s
+          }, 1000); // 轮询间隔1s
         } else {
           hilog.info(DOMAIN, 'audioTest', `识别完成: 未识别到有效结果，直接重启语音输入`)
           this.startRecording()
@@ -381,7 +395,8 @@ struct Index {
     }
   }
 
-  async cameraPreview() {
+  async cameraPreview(selectDev?: number) {
+    hilog.info(DOMAIN, 'multi', `预览id: ${this.sessionId}, 是否选择输入设备${selectDev}`)
     await this.releaseCamera();
     if (!this.cameraManager) {
       hilog.warn(DOMAIN, TAG, `相机服务尚未初始化`);
@@ -391,11 +406,12 @@ struct Index {
     try {
       this.cameraManager.on('cameraStatus', (err, cameraStatusInfo) => {})
       const cameras = this.cameraManager.getSupportedCameras();
-      // const cameraDevice = this.cameraManager.getCameraDevice(camera.CameraPosition.CAMERA_POSITION_UNSPECIFIED, camera.CameraType.CAMERA_TYPE_DEFAULT, camera.ConnectionType.CAMERA_CONNECTION_REMOTE)
       hilog.info(DOMAIN, TAG, `可用摄像机数量: ${cameras.length}`);
 
-      const cameraDevice = cameras.find(Cam => Cam.connectionType === camera.ConnectionType.CAMERA_CONNECTION_REMOTE) ||
-        cameras[0]
+      if (!selectDev) {
+        selectDev = 0
+      }
+      const cameraDevice = cameras[selectDev]
       this.cameraInput = this.cameraManager.createCameraInput(cameraDevice);
       await this.cameraInput.open().then(() => {
         hilog.info(DOMAIN, TAG, `cameraInput开启成功`);
@@ -425,10 +441,8 @@ struct Index {
 
       this.previewOutput = this.cameraManager.createPreviewOutput(targetPreviewProfile, this.surfaceId)
       this.photoOutput = this.cameraManager.createPhotoOutput(targetPhotoProfile)
-      hilog.info(DOMAIN, TAG, `是否支持镜像拍摄: ${this.photoOutput.isMirrorSupported()}`)
-      hilog.info(DOMAIN, TAG, `是否支持镜像拍摄: ${this.photoOutput.isMovingPhotoSupported()}`)
 
-      // this.setPreviewOutputCb(this.previewOutput);
+      this.setPreviewOutputCb(this.previewOutput)
       this.setPhotoOutputCb(this.photoOutput);
 
       this.session = this.cameraManager.createSession(camera.SceneMode.NORMAL_PHOTO) as camera.PhotoSession;
@@ -464,6 +478,14 @@ struct Index {
         hilog.error(DOMAIN, TAG, `Preview frame error: ${err}`);
       }
       hilog.info(DOMAIN, TAG, 'Preview frame started');
+    });
+
+    previewOutput.on('frameEnd', () => {
+      hilog.info(DOMAIN, TAG, '预览帧结束');
+    });
+
+    previewOutput.on('error', (error) => {
+      hilog.error(DOMAIN, TAG, `预览流错误: ${JSON.stringify(error)}`);
     });
   }
 
@@ -507,9 +529,17 @@ struct Index {
                 this.inTask = true
               }
             } else if (this.taskStatus === 'coach') {
+              // 健身教练每10s传一次图片
               this.imgList.push(imgName)
               if (this.imgList.length >= 20) {
                 await this.saveMessageOut('', this.imgList, 'aicoach_imgs')
+                this.imgList = []
+              }
+            } else if (this.taskStatus === 'poker') {
+              // 打牌助手每3s传一次图片
+              this.imgList.push(imgName)
+              if (this.imgList.length >= 6) {
+                await this.saveMessageOut('', this.imgList, 'aicard_imgs')
                 this.imgList = []
               }
             }
@@ -558,7 +588,7 @@ struct Index {
       }
       else {
         this.videoId = setInterval(() => {
-          if (this.taskStatus === 'coach') {
+          if (this.taskStatus === 'coach' || this.taskStatus === 'poker') {
             this.photoOutput?.capture(photoSettings);
           } else {
             // 跳出轮询
@@ -677,13 +707,16 @@ struct Index {
   async onPageHide() {
     await this.releaseCamera()
     this.isCameraMuted = true
+    this.stopRecording()
+    this.taskStatus = 'none'
   }
 
   onPageShow(): void {
     if (this.isCameraMuted) {
       this.cameraPreview()
-      this.isCameraMuted = false
     }
+    this.isCameraMuted = false
+    this.message = '请选择你的任务'
   }
 
   async aboutToDisappear() {
@@ -731,6 +764,18 @@ struct Index {
                   .width(300)
                   .height(250)
                   .backgroundColor(Color.Black)
+
+                // 右下角按钮
+                Button('相机')
+                  .width(55)
+                  .height(30)
+                  .backgroundColor('rgba(128, 128, 128, 0.3)')
+                  .fontColor(Color.White)
+                  .borderRadius(10)
+                  .position({ x: '70%', y: '37%' }) // 根据实际布局调整百分比
+                  .onClick(() => {
+                    this.multiCameraPageController.open()
+                  })
               }
 
               // 显示输入文字
@@ -858,6 +903,25 @@ struct Index {
         .justifyContent(FlexAlign.SpaceBetween)  // 两端对齐
         .padding(20)
         .margin({ top: 15 })
+
+        // 打牌启动按钮
+        Button(this.taskStatus === 'poker'? '结束打牌' : '开始打牌')
+          .width(150)
+          .height(50)
+          .backgroundColor(this.taskStatus === 'none' ? Color.Blue : this.taskStatus === 'poker' ? Color.Red : Color.Gray)
+          .enabled(this.taskStatus === 'none' || this.taskStatus === 'poker')
+          .onClick(() => {
+            if (this.taskStatus === 'poker') {
+              this.taskStatus = 'none'
+              this.message = '选择你的任务'
+              this.stopRecording()
+            } else {
+              this.taskStatus = 'poker'
+              this.message = 'ai教练工作中'
+              this.videoStream()
+              this.startRecording()
+            }
+          })
       }
       .translate({ y: -30 })
       .width('100%')
