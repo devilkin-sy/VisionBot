@@ -48,7 +48,7 @@ interface FileInfo {
   num: number
 }
 
-interface RetrieveResult {
+interface ResolveResult { // 对API返回做模板化解析
   answer: boolean
   info: string
 }
@@ -93,6 +93,9 @@ struct Index {
   private taskQueue: TaskQueueItem[] = []; // 任务队列
   private aicoachMem: string[] = []; // aicoach记忆列表，持续记录运动反馈
   private aicardMem: string[] = []; // aicard记忆列表，持续记录牌局分析
+  private proactiveProvider?: OpenAICompatProvider // 主动服务专用provider
+  private proactiveMem: string[] = [] // 全局记忆，根据记忆进行主动服务、建议
+  private lastProactiveTime: number = 0 // 上次主动介入时间戳
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
@@ -721,6 +724,29 @@ struct Index {
         return "你是一个专业掼蛋教练。你将收到用户的牌局记录（含各玩家出牌历史、剩余牌估算等），及用户的提问。\n" +
           "请基于记牌信息为用户提供精准的出牌建议、牌型分析或局势判断。\n" +
           "请使用**纯文本**，不要使用markdown排版，不要使用特殊标记（你的文本会被系统朗读）。**请保持回答准确、简短，直击要点**。"
+      case 'aicoach_proactive':
+        return "你是一个主动健身服务AI。你会持续收到用户的健身全局记忆，每条记录格式为：[ISO时间戳] [TAG] 内容。\n" +
+          "TAG类型说明：\n" +
+          "- [RECORDS]：健身动作分析结果（JSON格式，含activity/phase/round/confidence等字段）\n" +
+          "- [QUES]：用户提问与AI回答记录（Q: 用户问题 | A: AI回答）\n" +
+          "- [PROACTIVE]：你主动给出的建议记录\n" +
+          "你的任务是：基于全局记忆判断当前是否需要主动向用户提供建议，如果需要则生成建议内容。\n" +
+          "在接下来的每一个操作回合，你必须严格按照要求输出以下格式：\n" +
+          "<answer>{是否需要介入}</answer>\n" +
+          "<info>{相关信息}</info>\n" +
+          "\n" +
+          "介入判断规则：\n" +
+          "1. 注意回答格式,一定不要漏掉<answer>等符号。\n" +
+          "2. “answer”项取值仅包含：yes/no。\n" +
+          "3. “info”项如果介入，给出简短的建议文本（1-2句话，纯文本，适合语音播报）；如果不介入，填空字符串。\n" +
+          "4. 动作错误或识别置信度低（confidence < 0.7）时，应介入提醒纠正姿势。\n" +
+          "5. 用户完成里程碑（如累计轮数达到10/20/30等整数）时，应介入祝贺。\n" +
+          "6. 用户从运动状态转为休息状态时，可介入总结本轮表现。\n" +
+          "7. 用户长时间保持同一动作（phase=hold）时，可介入鼓励。\n" +
+          "8. 避免频繁介入：参考[PROACTIVE]记录的时间戳，如果距离上次介入不足20秒，则不介入。\n" +
+          "9. 如果用户刚刚通过[QUES]提问并得到了回答，短时间内不要再主动介入。\n" +
+          "10. 如果一切正常（confidence高、动作标准、无特殊事件），则不介入。\n" +
+          "建议文本要求：简短、口语化、适合语音播报，1-2句话，不要使用markdown或特殊符号。"
       default:
         return defaultPrompt
     }
@@ -995,7 +1021,7 @@ struct Index {
     }
   }
 
-    // 处理aicoach_imgs任务：分析健身图片，追加到记忆列表，写入message_out
+  // 处理aicoach_imgs任务：分析健身图片，追加到记忆列表，写入message_out，并触发主动服务检测
   private async executeAicoachImgsTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
       console.info(`Executing aicoach_imgs task for id: ${task.id}`)
@@ -1021,6 +1047,8 @@ struct Index {
         timestamp: Date.now()
       }
       this.saveMessageOut(messageOutPath, output)
+
+      this.triggerProactiveService(analysis, task.id)
     } catch (error) {
       console.error('aicoach_imgs error:', error)
       this.saveMessageOut(messageOutPath, {
@@ -1032,7 +1060,7 @@ struct Index {
     }
   }
 
-  // 处理aicoach_ques任务：基于记忆回答用户问题，写入message_out
+  // 处理aicoach_ques任务：基于记忆回答用户问题，写入message_out，问答记录同时计入主动服务的全局记忆proactiveMem
   private async executeAicoachQuesTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
       console.info(`Executing aicoach_ques task for id: ${task.id}`)
@@ -1052,6 +1080,9 @@ struct Index {
       const answer = result.content
 
       console.info(`aicoach_ques answer: ${answer}`)
+
+      const timestamp = new Date().toISOString();
+      this.proactiveMem.push(`[${timestamp}] [QUES] Q: ${question} | A: ${answer}`);
 
       const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicoach_ques')
       assistantMsg.isLoading = false
@@ -1161,16 +1192,16 @@ struct Index {
       }
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, false, task.task)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task) // in response mode, noHistory set to true
       this.inputText = ''
       this.selectedImages = []
       console.info(`Retrieve Q: ${task.content} | A: ${result.content}`)
 
-      const retrieveResult = this.resolveAnswer_Retrieve(result.content)
-      const displayReply = retrieveResult.info
-      const taskComplete = retrieveResult.answer
+      const res = this.resolveAnswer(result.content, 'retrieve')
+      const displayReply = res.info
+      const taskComplete = res.answer
       this.completedTasksById[task.id] = taskComplete
-      console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
+      console.info(`Retrieve task - Q: ${task.content}, answer: ${res.answer}, info: ${res.info}, complete: ${taskComplete}`)
 
       if (taskComplete) {
         const originalLength = this.taskQueue.length
@@ -1207,6 +1238,62 @@ struct Index {
     }
   }
 
+  private async triggerProactiveService(analysis: string, taskId: string): Promise<void> {
+    const timestamp = new Date().toISOString();
+    this.proactiveMem.push(`[${timestamp}] [RECORDS] ${analysis}`);
+    await this.executeProactiveService(taskId);
+  }
+
+  private async executeProactiveService(taskId: string): Promise<void> {
+    if (!this.proactiveProvider) {
+      const prompt = this.getSystemPromptForTask('aicoach_proactive');
+      this.proactiveProvider = new OpenAICompatProvider(this.apiKey, this.apiBase, prompt);
+      this.proactiveProvider.setUseResponsesAPI(false);
+      this.proactiveProvider.setEnableThinking(false);
+    }
+    const context = this.proactiveMem.join('\n'); // chat API需要手动拼接所有历史信息
+    // const context = this.proactiveMem[this.proactiveMem.length-1] // response API自带记忆，只放最后一条记录
+    // TODO proactiveMem还有来自aicoach_ques和aicoach_proactive本身的不定期新增内容，只取最后一条记录可能遗漏新内容
+    const analysisPrompt = `新增分析记录：\n${context}\n请判断是否需要主动介入并给出建议。`;
+    this.inputText = analysisPrompt;
+    this.selectedImages = [];
+    let intervene = false
+    let message = ''
+    try {
+      const result = await this.executeSendMessageWithProvider(this.proactiveProvider, true, 'aicoach_proactive');
+      this.inputText = '';
+      this.selectedImages = [];
+      try {
+        const res = this.resolveAnswer(result.content, 'aicoach_proactive')
+        message = res.info
+        intervene = res.answer
+        console.info(`Proactive task - : intervene: ${intervene}, msg: ${message}`);
+      } catch (e) {
+        console.error('Failed to parse proactive response:', e);
+      }
+      if (intervene && message) {
+        const outDir = `${this.context.filesDir}/out`;
+        const output: PollingMessageOut = {
+          id: taskId,
+          content: message,
+          timestamp: Date.now()
+        };
+        this.saveMessageOut(`${outDir}/message_out_aicoach_proactive.json`, output);
+        const timestamp = new Date().toISOString();
+        this.proactiveMem.push(`[${timestamp}] [PROACTIVE] ${message}`);
+        const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, message, [], 'aicoach_proactive');
+        assistantMsg.isLoading = false;
+        this.messages[result.loadingMsgIndex] = assistantMsg;
+      } else {
+        const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, 'proactive canceled', [], 'chat'); // 放个占位气泡，这里不能直接删除气泡，不然后面的气泡的index都变了
+        assistantMsg.isLoading = false;
+        this.messages[result.loadingMsgIndex] = assistantMsg;
+      }
+    } catch (error) {
+      console.error('executeProactiveService error:', error);
+    }
+  }
+
   // 构建aicoach记忆上下文字符串
   private buildAicoachContext(): string {
     return this.aicoachMem.length > 0 ? this.aicoachMem.join('\n') : ''
@@ -1216,7 +1303,7 @@ struct Index {
     return this.aicardMem.length > 0 ? this.aicardMem.join('\n') : ''
   }
 
-  private resolveAnswer_Retrieve(response: string): RetrieveResult {
+  private resolveAnswer(response: string, task: string): ResolveResult {
     console.log('AI返回的完整响应:', response);
 
     const answerMatch = response.match(/<answer>(.*?)<\/answer>/s);
@@ -1224,17 +1311,42 @@ struct Index {
     const validMatch = response.match(/<valid>(.*?)<\/valid>/s);
 
     const infoMatch_str = infoMatch ? infoMatch[1].trim() : ''
-    if ((!answerMatch || !(answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')) || (!validMatch || !(validMatch[1].trim()==='yes' || validMatch[1].trim()==='no'))) {
-      console.error('无法解析AI响应:', response);
-      return {
-        answer: false,
-        info: infoMatch_str
-      }
-    } else {
-      return {
-        answer: answerMatch[1].trim()==='yes' || validMatch[1].trim()==='no',
-        info: infoMatch_str
-      }
+
+    const has_answer = answerMatch && (answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')
+    const has_valid = validMatch && (validMatch[1].trim()==='yes' || validMatch[1].trim()==='no')
+    switch (task.toLowerCase()) {
+      case 'retrieve':
+        {if (!has_answer || !has_valid) {
+          console.error('无法解析AI响应:', response);
+          return {
+            answer: false,
+            info: infoMatch_str
+          }
+        } else {
+          return {
+            answer: answerMatch[1].trim()==='yes' || validMatch[1].trim()==='no',
+            info: infoMatch_str
+          }
+        }}
+      case 'aicoach_proactive':
+        {if (!has_answer) {
+          console.error('无法解析AI响应:', response);
+          return {
+            answer: false,
+            info: infoMatch_str
+          }
+        } else {
+          return {
+            answer: answerMatch[1].trim()==='yes',
+            info: infoMatch_str
+          }
+        }}
+      default:
+        console.error(`未知的task类型: ${task}`);
+        return {
+          answer: false,
+          info: infoMatch_str
+        }
     }
   }
 

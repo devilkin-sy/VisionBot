@@ -14,6 +14,7 @@ local.properties/
 .trae/
 .vscode/
 assets/demo
+assets/reference
 
 # for C++
 # Prerequisites
