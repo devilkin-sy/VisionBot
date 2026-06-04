@@ -4,7 +4,7 @@
 Core implementation of VisionBot: the first visual entry for HarmonyOS smart glasses.
 
 <p align="center">
-    <img alt="visionbot-architecture" src="../assets/VisionBot.svg" width="800">
+    <img alt="visionbot-architecture" src="../assets/VisionBot.svg">
 </p>
 
 ## Architecture Overview
