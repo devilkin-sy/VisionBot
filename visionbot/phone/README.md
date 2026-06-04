@@ -1,4 +1,4 @@
-# oh-claw
+# OH-Claw
 local GUI agent running on HarmonyOS, including foreground chat mode & background service mode for VisionBot
 
 <img src="assets/screenshot_20260604_100532_com.example.oh_claw.jpg" width="300" />   <img src="assets/screenshot_20260604_100426_com.example.oh_claw.jpg" width="300" />
