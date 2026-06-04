@@ -342,6 +342,22 @@ struct Index {
     .expandSafeArea([SafeAreaType.KEYBOARD])
   }
 
+  private formatTimestamp(timestamp: number, needdate: boolean): string {
+    const date = new Date(timestamp)
+    const year = date.getFullYear()
+    const month = (date.getMonth() + 1).toString().padStart(2, '0')
+    const day = date.getDate().toString().padStart(2, '0')
+    const hours = date.getHours().toString().padStart(2, '0')
+    const minutes = date.getMinutes().toString().padStart(2, '0')
+    const seconds = date.getSeconds().toString().padStart(2, '0')
+    const milliseconds = date.getMilliseconds().toString().padStart(3, '0')
+    if (needdate) {
+      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}.${milliseconds}`
+    } else {
+      return `${hours}:${minutes}:${seconds}.${milliseconds}`
+    }
+  }
+
   @Builder
   buildMessageItem(msg: ChatMessage) {
     Row() {
@@ -350,11 +366,15 @@ struct Index {
       }
 
       Column() {
-        if (this.enableBackgroundPolling && msg.task && msg.task !== 'chat') {
-          Text(msg.task)
-            .fontSize(20)
-            .fontColor('#888888')
-            .margin({ bottom: 2 })
+        if (msg.role === MessageRole.ASSISTANT) {
+          // 助手消息，在气泡左上角显示时间戳（后台服务状态下同时显示任务类型）
+          Text((this.enableBackgroundPolling && msg.task && msg.task !== 'chat') ?
+            `${this.formatTimestamp(msg.timestamp, true)} • ${msg.task}` :
+            `${this.formatTimestamp(msg.timestamp, true)}`)
+            .fontSize(!this.enableBackgroundPolling ? 10 : 16)
+            .fontColor('#50000000')
+            .margin({ bottom: 6 })
+            .alignSelf(ItemAlign.Start)
         }
 
         if (msg.isLoading) {
@@ -380,7 +400,16 @@ struct Index {
             Text(msg.content)
               .fontSize(!this.enableBackgroundPolling ? 16 : 25)
               .fontColor(msg.role === MessageRole.USER ? '#FFFFFF' : '#000000')
+              .alignSelf(msg.role === MessageRole.USER ? ItemAlign.End : ItemAlign.Start)
           }
+        }
+        if (msg.role === MessageRole.USER) {
+          // 用户消息，右下角显示时间戳
+          Text(this.formatTimestamp(msg.timestamp, false))
+            .fontSize(!this.enableBackgroundPolling ? 10 : 16)
+            .fontColor('#bbffffff')
+            .margin({ top: 6 })
+            .alignSelf(ItemAlign.End)
         }
       }
       .padding(12)

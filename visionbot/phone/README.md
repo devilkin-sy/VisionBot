@@ -1,7 +1,7 @@
 # oh-claw
-local GUI agent running on HarmonyOS
+local GUI agent running on HarmonyOS, including foreground chat mode & background service mode for VisionBot
 
-<img src="assets/screenshot_20260422_151857_com.example.oh_claw.jpg" width="300" />
+<img src="assets/screenshot_20260604_100532_com.example.oh_claw.jpg" width="300" />   <img src="assets/screenshot_20260604_100426_com.example.oh_claw.jpg" width="300" />
 
 ### 1. APP build
 create signingConfigs in build-profile.json5
