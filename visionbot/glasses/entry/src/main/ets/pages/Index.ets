@@ -108,12 +108,16 @@ struct Index {
    初始化相关配置
    */
   async aboutToAppear() {
-    await this.initPermissions();
+    await this.initPermissions()
     // 初始化模型
     // ModelFileManager.initModelFile();
     // 初始化相机服务
-    this.cameraManager = await this.CameraServiceManager.initCamera();
-    this.initEngine();
+    this.cameraManager = await this.CameraServiceManager.initCamera()
+    // 初始化asr
+    this.initEngine()
+    // 初始化录音设置
+    this.initAudioStream()
+    // 初始化tts
     TTSManager.initTtsEngine()
     // 初始化跨app通信文件夹
     this.messageManager.initAllFolder()
@@ -249,6 +253,28 @@ struct Index {
   /*
    音频相关功能
   */
+  private initAudioStream() {
+    // 创建音频采集器
+    audio.createAudioCapturer(this.audioCapturerOptions, (err, capturer) => {
+      if (err) {
+        hilog.error(DOMAIN, TAG2, `创建音频采集器失败: ${err.code}, ${err.message}`);
+        this.isRecording = false;
+        return;
+      }
+
+      this.audioCapturer = capturer;
+    })
+
+    AudioDeviceManager.refreshDevices()
+    const devList = AudioDeviceManager.getDeviceList()
+    if (devList) {
+      const targetDev = devList.find(dev => dev.displayName === 'AI Glasses')
+      if (targetDev) {
+        AudioDeviceManager.selectInputDevice(targetDev)
+      }
+    }
+  }
+
   private startRecording() {
     if (!this.asrEngine) {
       promptAction.showToast({ message: '引擎未就绪', duration: 2000, bottom: 200})
@@ -268,32 +294,9 @@ struct Index {
       return;
     }
 
-    AudioDeviceManager.refreshDevices()
-    const devList = AudioDeviceManager.getDeviceList()
-    if (devList) {
-      const targetDev = devList.find(dev => dev.displayName === 'AI Glasses')
-      if (targetDev) {
-        AudioDeviceManager.selectInputDevice(targetDev)
-      }
-    }
     this.CurrentAudioDevice = AudioDeviceManager.getCurrentDevice()
-    // if (this.selectedDevice) {
-    //   AudioDeviceManager.selectInputDevice(this.selectedDevice)
-    // } else {
-    //   this.selectedDevice = this.CurrentAudioDevice
-    // }
-
-
-    // 创建音频采集器
-    audio.createAudioCapturer(this.audioCapturerOptions, (err, capturer) => {
-      if (err) {
-        hilog.error(DOMAIN, TAG2, `创建音频采集器失败: ${err.code}, ${err.message}`);
-        this.isRecording = false;
-        return;
-      }
-
-      this.audioCapturer = capturer;
-
+    // 启动采集
+    if (this.audioCapturer) {
       // 设置音频数据回调
       this.audioCapturer.on('readData', (buffer: ArrayBuffer) => {
         if (this.isRecording && this.asrEngine) {
@@ -304,7 +307,6 @@ struct Index {
         }
       });
 
-      // 启动采集
       this.audioCapturer.start((err: BusinessError) => {
         if (err) {
           hilog.error(DOMAIN, TAG2, '启动录音失败');
@@ -313,7 +315,7 @@ struct Index {
           hilog.info(DOMAIN, TAG2, '录音已开始');
         }
       });
-    });
+    }
   }
 
   private stopRecording() {
@@ -338,9 +340,14 @@ struct Index {
           }
         });
       }
+    }
+  }
 
-      // 释放采集器
+  private releaseAudioStream() {
+    // 释放采集器
+    if (this.audioCapturer) {
       this.audioCapturer.release((err: BusinessError) => {
+        this.isRecording = false
         if (!err) {
           hilog.info(DOMAIN, TAG2, '采集器已释放');
         }
@@ -373,6 +380,7 @@ struct Index {
       this.CameraServiceManager.resPixelMap.release();
     }
     this.stopRecording()
+    this.releaseAudioStream()
     if (this.asrEngine) {
       this.asrEngine.shutdown()
       this.asrEngine = undefined
