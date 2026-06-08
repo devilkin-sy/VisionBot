@@ -15,28 +15,6 @@ export default class ttsManager {
       online: 1   // 离线模式
     };
 
-    return new Promise<void>((resolve, reject) => {
-      textToSpeech.createEngine(initParams, (err: BusinessError, engine) => {
-        if (err) {
-          hilog.error(DOMAIN, TAG, `TTS引擎创建失败: ${err.code}`);
-          reject(err);
-          return;
-        }
-        this.ttsEngine = engine;
-        hilog.info(DOMAIN, TAG, 'TTS引擎初始化成功');
-        resolve();
-      });
-    });
-  }
-
-  /*
-   tts流程
-   */
-  speakChunk(text: string, id: string) {
-    if (!this.ttsEngine || !text || text.trim().length === 0) {
-      return;
-    }
-
     let speakListener: textToSpeech.SpeakListener = {
       // 开始播报回调
       onStart(requestId: string, response: textToSpeech.StartResponse) {
@@ -59,10 +37,37 @@ export default class ttsManager {
         hilog.error(DOMAIN, TAG, `onError, requestId: ${requestId} errorCode: ${errorCode} errorMessage: ${errorMessage}`);
       }
     }
-    // 设置回调
-    this.ttsEngine.setListener(speakListener)
+
+    return new Promise<void>((resolve, reject) => {
+      textToSpeech.createEngine(initParams, (err: BusinessError, engine) => {
+        if (err) {
+          hilog.error(DOMAIN, TAG, `TTS引擎创建失败: ${err.code}`);
+          reject(err);
+          return;
+        }
+        this.ttsEngine = engine;
+        // 设置回调
+        this.ttsEngine.setListener(speakListener)
+        hilog.info(DOMAIN, TAG, 'TTS引擎初始化成功');
+        resolve();
+      });
+    });
+  }
+
+  /*
+   tts流程
+   */
+  speakChunk(queue: number, text: string, id: string) {
+    if (!this.ttsEngine || !text || text.trim().length === 0) {
+      return;
+    }
+
+    if (this.ttsEngine.isBusy()) {
+      this.ttsEngine.stop()
+    }
+
     // 设置播报相关参数
-    let extraParam: Record<string, Object> = {"queueMode": 1, "speed": 1.2, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
+    let extraParam: Record<string, Object> = {"queueMode": queue, "speed": 1.2, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
       "audioType": "pcm", "soundChannel": 2, "playType": 1 }
     let speakParams: textToSpeech.SpeakParams = {
       requestId: id, // requestId在同一实例内仅能用一次，请勿重复设置

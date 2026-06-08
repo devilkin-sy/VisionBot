@@ -65,7 +65,7 @@ export default struct MultiCameraDialog {
         ForEach(this.cameraList, (item: CamDev) => {
           Row() {
             Text(item.name)
-              .fontSize(16)
+              .fontSize(18)
               .fontWeight(500)
               .fontColor('#182431')
               .width('60%')
