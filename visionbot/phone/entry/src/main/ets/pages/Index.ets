@@ -48,7 +48,7 @@ interface FileInfo {
   num: number
 }
 
-interface RetrieveResult {
+interface ResolveResult { // 对API返回做模板化解析
   answer: boolean
   info: string
 }
@@ -92,6 +92,10 @@ struct Index {
   private completedTasksById: Record<string, boolean> = {}; // 按id管理任务完成状态字典
   private taskQueue: TaskQueueItem[] = []; // 任务队列
   private aicoachMem: string[] = []; // aicoach记忆列表，持续记录运动反馈
+  private aicardMem: string[] = []; // aicard记忆列表，持续记录牌局分析
+  private proactiveProvider?: OpenAICompatProvider // 主动服务专用provider
+  private proactiveMem: string[] = [] // 全局记忆，根据记忆进行主动服务、建议
+  private lastProactiveTime: number = 0 // 上次主动介入时间戳
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
@@ -233,7 +237,9 @@ struct Index {
     Column() {
       this.buildHeader()
       this.buildMessageList()
-      this.buildInputArea()
+      if (!this.enableBackgroundPolling) {
+        this.buildInputArea() // this.enableBackgroundPolling开启，即后台服务模式下，不显示聊天组件
+      }
     }
     .width('100%')
     .height('100%')
@@ -244,7 +250,7 @@ struct Index {
   buildHeader() {
     Row() {
       Column() {
-        Text('后台服务')
+        Text(!this.enableBackgroundPolling ? '前台模式' : '后台模式')
           .fontColor('#182431')
           .fontSize(10)
           .fontWeight(FontWeight.Bold)
@@ -264,26 +270,39 @@ struct Index {
           })
       } .margin(4)
 
-      Column() {
-        Text('OH Claw')
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-        
-        // 显示当前配置名称，使用小点、浅色样式
-        if (this.currentConfigName) {
-          Text('• ' + this.currentConfigName)
-            .fontSize(12)
-            .fontColor('#999999')
-            .margin({ top: 2 })
+      if (!this.enableBackgroundPolling) {
+        Column() {
+          Text('OH Chatbot')  // 前台聊天模式title
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+
+          // 显示当前配置名称，使用小点、浅色样式
+          if (this.currentConfigName) {
+            Text('• ' + this.currentConfigName)
+              .fontSize(12)
+              .fontColor('#999999')
+              .margin({ top: 2 })
+          }
         }
+        .layoutWeight(1)
+      } else {
+        Column() {
+          Text('VisionBot Service')  // 后台服务模式title
+            .fontSize(25)
+            .fontWeight(FontWeight.Bold)
+        }
+        .layoutWeight(1)
       }
-      .layoutWeight(1)
-      
-      Button('设置')
-        .fontSize(14)
-        .onClick(() => {
-          router.push({ url: 'pages/Settings' })
-        })
+
+      if (!this.enableBackgroundPolling) {
+        Button('设置')
+          .fontSize(14)
+          .onClick(() => {
+            router.push({ url: 'pages/Settings' })
+          })
+      } else {
+        Blank()
+      }
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
@@ -293,10 +312,25 @@ struct Index {
 
 
 
+  private getDisplayMessages(): ChatMessage[] {
+    if (!this.enableBackgroundPolling) {
+      return this.messages
+    }
+    return this.messages.filter((msg: ChatMessage) => { // 后台模式仅显示后台任务相关消息
+      if (msg.role === MessageRole.USER) {
+        return false
+      }
+      if (msg.task === 'chat') {
+        return false
+      }
+      return true
+    })
+  }
+
   @Builder
   buildMessageList() {
     List({ scroller: this.scroller }) {
-      ForEach(this.messages, (msg: ChatMessage) => {
+      ForEach(this.getDisplayMessages(), (msg: ChatMessage) => {
         ListItem() {
           this.buildMessageItem(msg)
         }
@@ -308,14 +342,41 @@ struct Index {
     .expandSafeArea([SafeAreaType.KEYBOARD])
   }
 
+  private formatTimestamp(timestamp: number, needdate: boolean): string {
+    const date = new Date(timestamp)
+    const year = date.getFullYear()
+    const month = (date.getMonth() + 1).toString().padStart(2, '0')
+    const day = date.getDate().toString().padStart(2, '0')
+    const hours = date.getHours().toString().padStart(2, '0')
+    const minutes = date.getMinutes().toString().padStart(2, '0')
+    const seconds = date.getSeconds().toString().padStart(2, '0')
+    const milliseconds = date.getMilliseconds().toString().padStart(3, '0')
+    if (needdate) {
+      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}.${milliseconds}`
+    } else {
+      return `${hours}:${minutes}:${seconds}.${milliseconds}`
+    }
+  }
+
   @Builder
   buildMessageItem(msg: ChatMessage) {
     Row() {
-      if (msg.role === MessageRole.USER) {
+      if (msg.role === MessageRole.USER && !this.enableBackgroundPolling) {
         Blank()
       }
 
       Column() {
+        if (msg.role === MessageRole.ASSISTANT) {
+          // 助手消息，在气泡左上角显示时间戳（后台服务状态下同时显示任务类型）
+          Text((this.enableBackgroundPolling && msg.task && msg.task !== 'chat') ?
+            `${this.formatTimestamp(msg.timestamp, true)} • ${msg.task}` :
+            `${this.formatTimestamp(msg.timestamp, true)}`)
+            .fontSize(!this.enableBackgroundPolling ? 10 : 16)
+            .fontColor('#50000000')
+            .margin({ bottom: 6 })
+            .alignSelf(ItemAlign.Start)
+        }
+
         if (msg.isLoading) {
           LoadingProgress()
             .width(24)
@@ -337,17 +398,27 @@ struct Index {
           // 显示文字内容
           if (msg.content) {
             Text(msg.content)
-              .fontSize(16)
+              .fontSize(!this.enableBackgroundPolling ? 16 : 25)
               .fontColor(msg.role === MessageRole.USER ? '#FFFFFF' : '#000000')
+              .alignSelf(msg.role === MessageRole.USER ? ItemAlign.End : ItemAlign.Start)
           }
+        }
+        if (msg.role === MessageRole.USER) {
+          // 用户消息，右下角显示时间戳
+          Text(this.formatTimestamp(msg.timestamp, false))
+            .fontSize(!this.enableBackgroundPolling ? 10 : 16)
+            .fontColor('#bbffffff')
+            .margin({ top: 6 })
+            .alignSelf(ItemAlign.End)
         }
       }
       .padding(12)
       .borderRadius(12)
-      .backgroundColor(msg.role === MessageRole.USER ? '#ff06c316' : '#59dadada')
-      .constraintSize({ maxWidth: '80%' })
+      .backgroundColor(!this.enableBackgroundPolling ? (msg.role === MessageRole.USER ? '#ff06c316' : '#59dadada') : '#59dadada')
+      .constraintSize({ maxWidth: !this.enableBackgroundPolling ? '80%' : '100%' })
+      .width(!this.enableBackgroundPolling ? undefined : '100%')
 
-      if (msg.role === MessageRole.ASSISTANT) {
+      if (msg.role === MessageRole.ASSISTANT && !this.enableBackgroundPolling) {
         Blank()
       }
     }
@@ -496,11 +567,11 @@ struct Index {
     }
   }
 
-  private async sendMessage(): Promise<SendResult> {
-    return this.sendMessageWithProvider(this.provider!)
+  private async sendMessage(task?: string): Promise<SendResult> {
+    return this.sendMessageWithProvider(this.provider!, task)
   }
 
-  private async sendMessageWithProvider(provider: OpenAICompatProvider): Promise<SendResult> {
+  private async sendMessageWithProvider(provider: OpenAICompatProvider, task?: string): Promise<SendResult> {
     // 检查是否有文字或图像可以发送
     if ((!this.inputText.trim() && this.selectedImages.length === 0) || this.isLoading) {
       return { content: '', loadingMsgIndex: -1 }
@@ -508,7 +579,7 @@ struct Index {
 
     this.isLoading = true
     try {
-      return await this.executeSendMessageWithProvider(provider)
+      return await this.executeSendMessageWithProvider(provider, false, task)
     } finally {
       this.isLoading = false
       this.scrollToBottom()
@@ -516,16 +587,17 @@ struct Index {
   }
 
   // 核心发送消息逻辑（不处理 isLoading 状态）
-  private async executeSendMessageWithProvider(provider: OpenAICompatProvider, noHistory: boolean = false): Promise<SendResult> {
+  private async executeSendMessageWithProvider(provider: OpenAICompatProvider, noHistory: boolean = false, task?: string): Promise<SendResult> {
     // 创建包含文字和图像的用户消息
     const userMessage = new ChatMessage(
       MessageRole.USER,
       this.inputText.trim(),
-      [...this.selectedImages]
+      [...this.selectedImages],
+      task || 'chat'
     )
     this.messages.push(userMessage)
 
-    const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, '')
+    const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, '', [], task || 'chat')
     assistantMessage.isLoading = true
     this.messages.push(assistantMessage)
     const loadingMsgIndex = this.messages.length - 1
@@ -657,8 +729,54 @@ struct Index {
           '}'
       case 'aicoach_ques':
         return "你是一个专业健身教练。你将收到用户的健身数据记录，及用户的提问。请结合健身记录为用户提供解答。\n" +
-          "请使用纯文本，不要使用markdown排版。回答要简洁明确。"
-          default:
+          "请使用纯文本，不要使用markdown排版。**请保持回答准确、简短**。"
+      case 'aicard_imgs': // KEY：记牌
+        return '你是掼蛋记牌AI。你会收到同一个时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
+          '请识别并记录窗口内发生的所有关键牌局事件，用于后续记牌与策略分析。只返回JSON（不要任何额外文字）。\n' +
+          'JSON格式：\n' +
+          '{\n' +
+          '  phase: 牌局阶段（发牌/出牌中/进贡还贡/结算/等待/unknown）, \n' +
+          '  round: 当前轮次（整数，从1开始，null if unknown）, \n' +
+          '  events: [\n' +
+          '    {\n' +
+          '      player: 玩家位置（上家/下家/对家/自己/unknown）, \n' +
+          '      action: 行为（出牌/过牌/进贡/还贡/抗贡/接风/报牌/其他）, \n' +
+          '      cards: 具体牌面（如：33344、10JQKA、大王小王，无则填null）, \n' +
+          '      hand_type: 牌型（单张/对子/三张/三带二/顺子/同花顺/炸弹/天王炸/其他/null）\n' +
+          '    }\n' +
+          '  ], \n' +
+          '  moving: 牌局是否在进行中（boolean）, \n' +
+          '  confidence: 整体置信度（0-1）, \n' +
+          '  description: 本窗口整体描述（1句话，如：上家出三带二，对家过牌，自己接风出顺子）\n' +
+          '}'
+      case 'aicard_ques':
+        return "你是一个专业掼蛋教练。你将收到用户的牌局记录（含各玩家出牌历史、剩余牌估算等），及用户的提问。\n" +
+          "请基于记牌信息为用户提供精准的出牌建议、牌型分析或局势判断。\n" +
+          "请使用**纯文本**，不要使用markdown排版，不要使用特殊标记（你的文本会被系统朗读）。**请保持回答准确、简短，直击要点**。"
+      case 'aicoach_proactive':
+        return "你是一个主动健身服务AI。你会持续收到用户的健身全局记忆，每条记录格式为：[ISO时间戳] [TAG] 内容。\n" +
+          "TAG类型说明：\n" +
+          "- [RECORDS]：健身动作分析结果（JSON格式，含activity/phase/round/confidence等字段）\n" +
+          "- [QUES]：用户提问与AI回答记录（Q: 用户问题 | A: AI回答）\n" +
+          "- [PROACTIVE]：你主动给出的建议记录\n" +
+          "你的任务是：基于全局记忆判断当前是否需要主动向用户提供建议，如果需要则生成建议内容。\n" +
+          "在接下来的每一个操作回合，你必须严格按照要求输出以下格式：\n" +
+          "<answer>{是否需要介入}</answer>\n" +
+          "<info>{相关信息}</info>\n" +
+          "\n" +
+          "介入判断规则：\n" +
+          "1. 注意回答格式,一定不要漏掉<answer>等符号。\n" +
+          "2. “answer”项取值仅包含：yes/no。\n" +
+          "3. “info”项如果介入，给出简短的建议文本（1-2句话，纯文本，适合语音播报）；如果不介入，填空字符串。\n" +
+          "4. 动作错误或识别置信度低（confidence < 0.7）时，应介入提醒纠正姿势。\n" +
+          "5. 用户完成里程碑（如累计轮数达到10/20/30等整数）时，应介入祝贺。\n" +
+          "6. 用户从运动状态转为休息状态时，可介入总结本轮表现。\n" +
+          "7. 用户长时间保持同一动作（phase=hold）时，可介入鼓励。\n" +
+          "8. 避免频繁介入：参考[PROACTIVE]记录的时间戳，如果距离上次介入不足20秒，则不介入。\n" +
+          "9. 如果用户刚刚通过[QUES]提问并得到了回答，短时间内不要再主动介入。\n" +
+          "10. 如果一切正常（confidence高、动作标准、无特殊事件），则不介入。\n" +
+          "建议文本要求：简短、口语化、适合语音播报，1-2句话，不要使用markdown或特殊符号。"
+      default:
         return defaultPrompt
     }
   }
@@ -764,6 +882,8 @@ struct Index {
     const isRetrieveTask = msgTask && msgTask.toLowerCase() === 'retrieve'
     const isAicoachImgsTask = msgTask && msgTask.toLowerCase() === 'aicoach_imgs'
     const isAicoachQuesTask = msgTask && msgTask.toLowerCase() === 'aicoach_ques'
+    const isAicardImgsTask = msgTask && msgTask.toLowerCase() === 'aicard_imgs'
+    const isAicardQuesTask = msgTask && msgTask.toLowerCase() === 'aicard_ques'
 
     // 获取或创建对应的provider
     let provider: OpenAICompatProvider
@@ -778,7 +898,7 @@ struct Index {
 
       if (isRetrieveTask) {
         provider.setUseResponsesAPI(true) // retrieve使用response API
-      } else if (isAicoachImgsTask || isAicoachQuesTask) {
+      } else if (isAicoachImgsTask || isAicoachQuesTask || isAicardImgsTask || isAicardQuesTask) {
         provider.setUseResponsesAPI(false) // aicoach使用chat API，由this.aicoachMem管理记忆
       } else {
         provider.setUseResponsesAPI(this.useResponseAPI)
@@ -882,12 +1002,22 @@ struct Index {
     const outDir = `${this.context.filesDir}/out`
 
     if (task.task && task.task.toLowerCase() === 'aicoach_imgs') {
-      this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`) // async!!
+      this.executeAicoachImgsTask(task, `${outDir}/message_out_aicoach_imgs.json`)
       return
     }
 
     if (task.task && task.task.toLowerCase() === 'aicoach_ques') {
-      this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`) // async!!
+      this.executeAicoachQuesTask(task, `${outDir}/message_out_aicoach_ques.json`)
+      return
+    }
+
+    if (task.task && task.task.toLowerCase() === 'aicard_imgs') {
+      this.executeAicardImgsTask(task, `${outDir}/message_out_aicard_imgs.json`)
+      return
+    }
+
+    if (task.task && task.task.toLowerCase() === 'aicard_ques') {
+      this.executeAicardQuesTask(task, `${outDir}/message_out_aicard_ques.json`)
       return
     }
 
@@ -906,12 +1036,12 @@ struct Index {
       this.selectedImages = [...task.images]
 
       // 使用指定的provider发送消息
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, false, task.task)
       this.inputText = '' // sengMessage()中没清理掉，手动处理
       this.selectedImages = []  // sengMessage()中没清理掉，手动处理
       console.info(`Q: ${task.content} | A: ${result.content}`)
 
-      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content)
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, result.content, [], task.task || 'chat')
       assistantMessage.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMessage
 
@@ -920,7 +1050,7 @@ struct Index {
     }
   }
 
-    // 处理aicoach_imgs任务：分析健身图片，追加到记忆列表，写入message_out
+  // 处理aicoach_imgs任务：分析健身图片，追加到记忆列表，写入message_out，并触发主动服务检测
   private async executeAicoachImgsTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
       console.info(`Executing aicoach_imgs task for id: ${task.id}`)
@@ -928,7 +1058,7 @@ struct Index {
       this.inputText = task.content || '请分析当前健身动作'
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const analysis = result.content
@@ -936,7 +1066,7 @@ struct Index {
       this.aicoachMem.push(analysis)
       console.info(`aicoach_imgs analysis: ${analysis}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis)
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis, [], task.task || 'aicoach_imgs')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -946,6 +1076,8 @@ struct Index {
         timestamp: Date.now()
       }
       this.saveMessageOut(messageOutPath, output)
+
+      this.triggerProactiveService(analysis, task.id)
     } catch (error) {
       console.error('aicoach_imgs error:', error)
       this.saveMessageOut(messageOutPath, {
@@ -957,7 +1089,7 @@ struct Index {
     }
   }
 
-  // 处理aicoach_ques任务：基于记忆回答用户问题，写入message_out
+  // 处理aicoach_ques任务：基于记忆回答用户问题，写入message_out，问答记录同时计入主动服务的全局记忆proactiveMem
   private async executeAicoachQuesTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
       console.info(`Executing aicoach_ques task for id: ${task.id}`)
@@ -971,14 +1103,17 @@ struct Index {
       this.inputText = prompt
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider, true)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
       this.inputText = ''
       this.selectedImages = []
       const answer = result.content
 
       console.info(`aicoach_ques answer: ${answer}`)
 
-      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer)
+      const timestamp = new Date().toISOString();
+      this.proactiveMem.push(`[${timestamp}] [QUES] Q: ${question} | A: ${answer}`);
+
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicoach_ques')
       assistantMsg.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMsg
 
@@ -999,6 +1134,83 @@ struct Index {
     }
   }
 
+  private async executeAicardImgsTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicard_imgs task for id: ${task.id}`)
+
+      this.inputText = task.content || '请分析当前牌局'
+      this.selectedImages = [...task.images]
+
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
+      this.inputText = ''
+      this.selectedImages = []
+      const analysis = result.content
+
+      this.aicardMem.push(analysis)
+      console.info(`aicard_imgs analysis: ${analysis}`)
+
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, analysis, [], task.task || 'aicard_imgs')
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: analysis,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicard_imgs error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `分析失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
+  private async executeAicardQuesTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
+    try {
+      console.info(`Executing aicard_ques task for id: ${task.id}`)
+
+      const context = this.buildAicardContext()
+      const question = task.content || '请分析当前牌局形势'
+      const prompt = context.length > 0
+        ? `以下是之前的牌局分析记录：\n${context}\n\n用户问题：${question}`
+        : `暂无牌局分析记录\n用户问题：${question}`
+
+      this.inputText = prompt
+      this.selectedImages = [...task.images]
+
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task)
+      this.inputText = ''
+      this.selectedImages = []
+      const answer = result.content
+
+      console.info(`aicard_ques answer: ${answer}`)
+
+      const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicard_ques')
+      assistantMsg.isLoading = false
+      this.messages[result.loadingMsgIndex] = assistantMsg
+
+      const output: PollingMessageOut = {
+        id: task.id,
+        content: answer,
+        timestamp: Date.now()
+      }
+      this.saveMessageOut(messageOutPath, output)
+    } catch (error) {
+      console.error('aicard_ques error:', error)
+      this.saveMessageOut(messageOutPath, {
+        id: task.id,
+        content: `回答失败: ${error}`,
+        error: true,
+        timestamp: Date.now()
+      })
+    }
+  }
+
   // 处理retrieve任务：发送消息，解析<answer>/<info>，写入message_out
   private async executeRetrieveTask(task: TaskQueueItem, messageOutPath: string): Promise<void> {
     try {
@@ -1009,16 +1221,16 @@ struct Index {
       }
       this.selectedImages = [...task.images]
 
-      const result = await this.executeSendMessageWithProvider(task.provider)
+      const result = await this.executeSendMessageWithProvider(task.provider, true, task.task) // in response mode, noHistory set to true
       this.inputText = ''
       this.selectedImages = []
       console.info(`Retrieve Q: ${task.content} | A: ${result.content}`)
 
-      const retrieveResult = this.resolveAnswer_Retrieve(result.content)
-      const displayReply = retrieveResult.info
-      const taskComplete = retrieveResult.answer
+      const res = this.resolveAnswer(result.content, 'retrieve')
+      const displayReply = res.info
+      const taskComplete = res.answer
       this.completedTasksById[task.id] = taskComplete
-      console.info(`Retrieve task - answer: ${retrieveResult.answer}, info: ${retrieveResult.info}, complete: ${taskComplete}`)
+      console.info(`Retrieve task - Q: ${task.content}, answer: ${res.answer}, info: ${res.info}, complete: ${taskComplete}`)
 
       if (taskComplete) {
         const originalLength = this.taskQueue.length
@@ -1029,7 +1241,7 @@ struct Index {
         }
       }
 
-      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply)
+      const assistantMessage = new ChatMessage(MessageRole.ASSISTANT, displayReply, [], task.task || 'retrieve')
       assistantMessage.isLoading = false
       this.messages[result.loadingMsgIndex] = assistantMessage
 
@@ -1055,12 +1267,72 @@ struct Index {
     }
   }
 
+  private async triggerProactiveService(analysis: string, taskId: string): Promise<void> {
+    const timestamp = new Date().toISOString();
+    this.proactiveMem.push(`[${timestamp}] [RECORDS] ${analysis}`);
+    await this.executeProactiveService(taskId);
+  }
+
+  private async executeProactiveService(taskId: string): Promise<void> {
+    if (!this.proactiveProvider) {
+      const prompt = this.getSystemPromptForTask('aicoach_proactive');
+      this.proactiveProvider = new OpenAICompatProvider(this.apiKey, this.apiBase, prompt);
+      this.proactiveProvider.setUseResponsesAPI(false);
+      this.proactiveProvider.setEnableThinking(false);
+    }
+    const context = this.proactiveMem.join('\n'); // chat API需要手动拼接所有历史信息
+    // const context = this.proactiveMem[this.proactiveMem.length-1] // response API自带记忆，只放最后一条记录
+    // TODO proactiveMem还有来自aicoach_ques和aicoach_proactive本身的不定期新增内容，只取最后一条记录可能遗漏新内容
+    const analysisPrompt = `新增分析记录：\n${context}\n请判断是否需要主动介入并给出建议。`;
+    this.inputText = analysisPrompt;
+    this.selectedImages = [];
+    let intervene = false
+    let message = ''
+    try {
+      const result = await this.executeSendMessageWithProvider(this.proactiveProvider, true, 'aicoach_proactive');
+      this.inputText = '';
+      this.selectedImages = [];
+      try {
+        const res = this.resolveAnswer(result.content, 'aicoach_proactive')
+        message = res.info
+        intervene = res.answer
+        console.info(`Proactive task - : intervene: ${intervene}, msg: ${message}`);
+      } catch (e) {
+        console.error('Failed to parse proactive response:', e);
+      }
+      if (intervene && message) {
+        const outDir = `${this.context.filesDir}/out`;
+        const output: PollingMessageOut = {
+          id: taskId,
+          content: message,
+          timestamp: Date.now()
+        };
+        this.saveMessageOut(`${outDir}/message_out_aicoach_proactive.json`, output);
+        const timestamp = new Date().toISOString();
+        this.proactiveMem.push(`[${timestamp}] [PROACTIVE] ${message}`);
+        const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, message, [], 'aicoach_proactive');
+        assistantMsg.isLoading = false;
+        this.messages[result.loadingMsgIndex] = assistantMsg;
+      } else {
+        const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, 'proactive canceled', [], 'chat'); // 放个占位气泡，这里不能直接删除气泡，不然后面的气泡的index都变了
+        assistantMsg.isLoading = false;
+        this.messages[result.loadingMsgIndex] = assistantMsg;
+      }
+    } catch (error) {
+      console.error('executeProactiveService error:', error);
+    }
+  }
+
   // 构建aicoach记忆上下文字符串
   private buildAicoachContext(): string {
     return this.aicoachMem.length > 0 ? this.aicoachMem.join('\n') : ''
   }
 
-  private resolveAnswer_Retrieve(response: string): RetrieveResult {
+  private buildAicardContext(): string {
+    return this.aicardMem.length > 0 ? this.aicardMem.join('\n') : ''
+  }
+
+  private resolveAnswer(response: string, task: string): ResolveResult {
     console.log('AI返回的完整响应:', response);
 
     const answerMatch = response.match(/<answer>(.*?)<\/answer>/s);
@@ -1068,17 +1340,42 @@ struct Index {
     const validMatch = response.match(/<valid>(.*?)<\/valid>/s);
 
     const infoMatch_str = infoMatch ? infoMatch[1].trim() : ''
-    if ((!answerMatch || !(answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')) || (!validMatch || !(validMatch[1].trim()==='yes' || validMatch[1].trim()==='no'))) {
-      console.error('无法解析AI响应:', response);
-      return {
-        answer: false,
-        info: infoMatch_str
-      }
-    } else {
-      return {
-        answer: answerMatch[1].trim()==='yes' || validMatch[1].trim()==='no',
-        info: infoMatch_str
-      }
+
+    const has_answer = answerMatch && (answerMatch[1].trim()==='yes' || answerMatch[1].trim()==='no')
+    const has_valid = validMatch && (validMatch[1].trim()==='yes' || validMatch[1].trim()==='no')
+    switch (task.toLowerCase()) {
+      case 'retrieve':
+        {if (!has_answer || !has_valid) {
+          console.error('无法解析AI响应:', response);
+          return {
+            answer: false,
+            info: infoMatch_str
+          }
+        } else {
+          return {
+            answer: answerMatch[1].trim()==='yes' || validMatch[1].trim()==='no',
+            info: infoMatch_str
+          }
+        }}
+      case 'aicoach_proactive':
+        {if (!has_answer) {
+          console.error('无法解析AI响应:', response);
+          return {
+            answer: false,
+            info: infoMatch_str
+          }
+        } else {
+          return {
+            answer: answerMatch[1].trim()==='yes',
+            info: infoMatch_str
+          }
+        }}
+      default:
+        console.error(`未知的task类型: ${task}`);
+        return {
+          answer: false,
+          info: infoMatch_str
+        }
     }
   }
 

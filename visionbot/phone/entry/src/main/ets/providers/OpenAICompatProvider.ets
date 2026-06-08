@@ -410,7 +410,12 @@ export class OpenAICompatProvider {
     }
     
     if (valueEnd > valueStart) {
-      return str.substring(valueStart, valueEnd)
+      const raw = str.substring(valueStart, valueEnd);
+      try {
+        return JSON.parse('"' + raw + '"') as string;
+      } catch (e) {
+        return raw;
+      }
     }
     return ''
   }

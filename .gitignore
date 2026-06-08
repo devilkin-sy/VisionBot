@@ -13,6 +13,8 @@ local.properties/
 .appanalyzer/
 .trae/
 .vscode/
+assets/demo
+assets/reference
 
 # for C++
 # Prerequisites
