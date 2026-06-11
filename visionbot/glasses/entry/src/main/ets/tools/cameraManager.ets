@@ -19,6 +19,14 @@ export interface ICameraGetter {
   setMsg: (msg: string) => void
 }
 
+const CAMERA_TYPE: camera.CameraType[] = [
+  camera.CameraType.CAMERA_TYPE_DEFAULT,
+  camera.CameraType.CAMERA_TYPE_WIDE_ANGLE,
+  camera.CameraType.CAMERA_TYPE_ULTRA_WIDE,
+  camera.CameraType.CAMERA_TYPE_TELEPHOTO,
+  camera.CameraType.CAMERA_TYPE_TRUE_DEPTH
+]
+
 @Observed
 export class cameraServiceManager {
   resPixelMap: PixelMap | null = null;
@@ -38,7 +46,7 @@ export class cameraServiceManager {
   }
 
   // 初始化相机
-  async initCamera(): Promise<camera.CameraManager> {
+  async initCamera() {
     const context = getContext(this) as common.UIAbilityContext;
     this.cameraManager = await camera.getCameraManager(context)
     hilog.info(DOMAIN, TAG, `相机服务初始化成功`);
@@ -53,14 +61,18 @@ export class cameraServiceManager {
     }
 
     try {
-      this.cameraManager.on('cameraStatus', (err, cameraStatusInfo) => {})
       const cameras = this.cameraManager.getSupportedCameras();
       hilog.info(DOMAIN, TAG, `可用摄像机数量: ${cameras.length}`);
 
-      if (!selectDev) {
-        selectDev = 0
+      let cameraDevice = cameras[0]
+      if (selectDev === -1) {
+        const chosenCams = this.cameraManager.getCameraDevices(camera.CameraPosition.CAMERA_POSITION_BACK, CAMERA_TYPE,
+          camera.ConnectionType.CAMERA_CONNECTION_REMOTE)
+        cameraDevice = chosenCams[0]
       }
-      const cameraDevice = cameras[selectDev]
+      if (selectDev && selectDev > 0) {
+        cameraDevice = cameras[selectDev]
+      }
       this.cameraInput = this.cameraManager.createCameraInput(cameraDevice);
       await this.cameraInput.open().then(() => {
         hilog.info(DOMAIN, TAG, `cameraInput开启成功`);
@@ -114,12 +126,6 @@ export class cameraServiceManager {
       await this.session.commitConfig();
       // 开始启动已配置的输入输出流。
       await this.session.start();
-      // this.session.setExposureMode(camera.ExposureMode.EXPOSURE_MODE_LOCKED)
-      // this.session.setExposureBias(0.5)  (-4,4)
-      // this.session.setExposureMode(camera.ExposureMode.EXPOSURE_MODE_MANUAL)
-      // this.session.getSupportedExposureDurationRange()
-      // this.session.setExposureDuration(0)
-      hilog.info(DOMAIN, TAG, `当前曝光设置: ${this.session.getSupportedExposureDurationRange()}`)
       hilog.info(DOMAIN, TAG, `相机预览启动成功`);
     } catch (error) {
       hilog.error(DOMAIN, TAG, `启动相机预览失败: ${error.message}, ${error.code}`);
@@ -263,6 +269,10 @@ export class cameraServiceManager {
       // if (this.session) {
       //   await this.session.stop()
       // }
+      if (this.cameraInput) {
+        await this.cameraInput.close()
+        this.cameraInput = null
+      }
       if (this.previewOutput) {
         await this.previewOutput.stop();
         await this.previewOutput.release()
@@ -272,11 +282,8 @@ export class cameraServiceManager {
         await this.photoOutput.release()
         this.photoOutput = null
       }
-      if (this.cameraInput) {
-        await this.cameraInput.close()
-        this.cameraInput = null
-      }
       if (this.session) {
+        await this.session.stop()
         await this.session.release()
         this.session = undefined
       }

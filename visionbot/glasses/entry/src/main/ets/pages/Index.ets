@@ -52,11 +52,11 @@ struct Index {
   )
   @State CurrentAudioDevice: audio.AudioDeviceDescriptor | undefined = undefined
 
+  @Provide cameraManager: camera.CameraManager | null = null;
   private isSpeaking: boolean = false
   private selectedDevice: audio.AudioDeviceDescriptor | undefined = undefined
   private timerId: number | null = null;
   private constActiveTimerId: number | null = null
-  @Provide cameraManager: camera.CameraManager | null = null;
   private myController: XComponentController = new XComponentController();
   private asrEngine: speechRecognizer.SpeechRecognitionEngine | undefined = undefined
   private sessionId: string = 'voice2text' + Date.now()
