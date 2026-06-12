@@ -1,7 +1,7 @@
 # VisionBot：鸿蒙智能体系的第一视觉入口
 
 <p align="center">
-    <img alt="visionbot-logo" src="assets/logo.png" width="1000">
+    <img alt="visionbot-logo" src="assets/logo.png" width="500">
 </p>
 
 本仓库用于孵化 **VisionBot**：鸿蒙社区第一个面向智能眼镜、原生适配第一人称视觉场景的智能体。
@@ -33,7 +33,7 @@
 未来可进一步引入端侧轻量模型、传输优化和隐私分级策略，在实时性、功耗、成本和隐私之间取得更优平衡。
 
 <p align="center">
-    <img alt="assets/arch.png" src="assets/arch.png" width="500">
+    <img alt="assets/arch.png" src="assets/arch.png" width="1000">
 </p>
 
 当前 VisionBot 已打通的 demo 可以归纳为两类能力闭环。
