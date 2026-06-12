@@ -1,7 +1,7 @@
 # VisionBot：鸿蒙智能体系的第一视觉入口
 
 <p align="center">
-    <img alt="visionbot-logo" src="assets/logo.png" width="500">
+    <img alt="visionbot-logo" src="assets/logo.png" width="1000">
 </p>
 
 本仓库用于孵化 **VisionBot**：鸿蒙社区第一个面向智能眼镜、原生适配第一人称视觉场景的智能体。
