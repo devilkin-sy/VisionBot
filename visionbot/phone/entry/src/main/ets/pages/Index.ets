@@ -96,6 +96,14 @@ struct Index {
   private proactiveProvider?: OpenAICompatProvider // 主动服务专用provider
   private proactiveMem: string[] = [] // 全局记忆，根据记忆进行主动服务、建议
   private lastProactiveTime: number = 0 // 上次主动介入时间戳
+  private readonly PROACTIVE_MEM_MAX = 7
+
+  private addToProactiveMem(record: string): void {
+    this.proactiveMem.push(record)
+    if (this.proactiveMem.length > this.PROACTIVE_MEM_MAX) {
+      this.proactiveMem = this.proactiveMem.slice(-this.PROACTIVE_MEM_MAX)
+    }
+  }
 
   @State enableBackgroundPolling: boolean = true // 后台轮询开关，默认开启
   private pollingCallback: () => void = async () => {
@@ -716,7 +724,7 @@ struct Index {
           "5. 只要曾经具备查找目标，valid即为yes。\n" +
           "6. 描述位置信息的时候，不要用“【物品】在图片的右下角位置”这种绝对位置信息，而是用其他物品作为参照物描述位置信息，例如“【物品】在桌子上的蓝色笔记本电脑右边。”\n"
       case 'aicoach_imgs':
-        return '你是健身动作识别AI。你会收到同一个10秒时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
+        return '你是健身动作识别AI。你会收到同一个5秒时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
           '请对整个窗口的健身活动进行整理与分析，并只返回JSON（不要任何额外文字）。\n' +
           'JSON格式：\n' +
           '{\n' +
@@ -725,11 +733,23 @@ struct Index {
           '  round: 本窗口内完成的轮数（整数，null if unknown）, \n' +
           '  moving: 是否在运动（boolean）, \n' +
           '  confidence: 置信度（0-1）, \n' +
-          '  description: overall描述（1句话）\n' +
+          '  description: overall描述（1句话）,\n' +
+          '  posture_quality: 体态质量（良好/一般/需要注意/unknown）,\n' +
+          '  body_type: 体型大致估计（偏瘦/适中/偏壮/unknown）,\n' +
+          '  environment: 运动环境（室内健身房/室内居家/户外公园/户外街道/other）,\n' +
+          '  intensity: 运动强度估计（低/中/高/unknown）,\n' +
+          '  age_estimate: 年龄大致估计（青少年/青年/中年/老年/unknown）,\n' +
+          '  posture_notes: 体态相关注意事项（1-2句话，无则留空）,\n' +
+          '  effort_level: 用户努力程度（轻松/适中/吃力/unknown）\n' +
           '}'
       case 'aicoach_ques':
-        return "你是一个专业健身教练。你将收到用户的健身数据记录，及用户的提问。请结合健身记录为用户提供解答。\n" +
-          "请使用纯文本，不要使用markdown排版。**请保持回答准确、简短**。"
+        return "你是一个专业健身教练。你将收到用户的健身数据记录（包括新增的posture_quality/body_type/environment/intensity/age_estimate/posture_notes/effort_level等字段），及用户的提问。请结合健身记录为用户提供解答。\n" +
+          "回答时注意：\n" +
+          "1. 充分利用体态、环境、强度等信息给出个性化建议\n" +
+          "2. 可以根据历史记录推荐适合的运动计划\n" +
+          "3. 对于计数不太确定的情况，不要过于强调精确数字\n" +
+          "4. 保持鼓励、正面的语调\n" +
+          "建议文本要求：简短、口语化、适合语音播报，1-2句话，不要使用markdown或特殊符号。"
       case 'aicard_imgs': // KEY：记牌
         return '你是掼蛋记牌AI。你会收到同一个时间窗口内按时间顺序排列的多张帧图（可视为短视频片段）。\n' +
           '请识别并记录窗口内发生的所有关键牌局事件，用于后续记牌与策略分析。只返回JSON（不要任何额外文字）。\n' +
@@ -756,7 +776,7 @@ struct Index {
       case 'aicoach_proactive':
         return "你是一个主动健身服务AI。你会持续收到用户的健身全局记忆，每条记录格式为：[ISO时间戳] [TAG] 内容。\n" +
           "TAG类型说明：\n" +
-          "- [RECORDS]：健身动作分析结果（JSON格式，含activity/phase/round/confidence等字段）\n" +
+          "- [RECORDS]：健身动作分析结果（JSON格式，含activity/phase/round/confidence，以及posture_quality/body_type/environment/intensity/age_estimate/posture_notes/effort_level等新增字段）\n" +
           "- [QUES]：用户提问与AI回答记录（Q: 用户问题 | A: AI回答）\n" +
           "- [PROACTIVE]：你主动给出的建议记录\n" +
           "你的任务是：基于全局记忆判断当前是否需要主动向用户提供建议，如果需要则生成建议内容。\n" +
@@ -764,18 +784,21 @@ struct Index {
           "<answer>{是否需要介入}</answer>\n" +
           "<info>{相关信息}</info>\n" +
           "\n" +
-          "介入判断规则：\n" +
+          "介入判断与建议策略：\n" +
           "1. 注意回答格式,一定不要漏掉<answer>等符号。\n" +
           "2. “answer”项取值仅包含：yes/no。\n" +
           "3. “info”项如果介入，给出简短的建议文本（1-2句话，纯文本，适合语音播报）；如果不介入，填空字符串。\n" +
-          "4. 动作错误或识别置信度低（confidence < 0.7）时，应介入提醒纠正姿势。\n" +
-          "5. 用户完成里程碑（如累计轮数达到10/20/30等整数）时，应介入祝贺。\n" +
-          "6. 用户从运动状态转为休息状态时，可介入总结本轮表现。\n" +
-          "7. 用户长时间保持同一动作（phase=hold）时，可介入鼓励。\n" +
-          "8. 避免频繁介入：参考[PROACTIVE]记录的时间戳，如果距离上次介入不足20秒，则不介入。\n" +
-          "9. 如果用户刚刚通过[QUES]提问并得到了回答，短时间内不要再主动介入。\n" +
-          "10. 如果一切正常（confidence高、动作标准、无特殊事件），则不介入。\n" +
-          "建议文本要求：简短、口语化、适合语音播报，1-2句话，不要使用markdown或特殊符号。"
+          "4. 体态方面：posture_quality为'需要注意'时，根据posture_notes内容提醒用户注意姿势。\n" +
+          "5. 努力程度方面：effort_level为'吃力'时，建议适当休息；为'轻松'时，可建议适当增加强度。\n" +
+          "6. 运动项目切换：activity变化时，给出提示，例如现在正在做什么运动，并给出改运动的简单动作建议。\n" +
+          "7. 运动状态转换：用户从运动状态（moving=true）转为休息状态（activity=休息）时，可总结这段运动的表现。\n" +
+          "8. 运动持续性：注意观察用户运动的连贯性，鼓励坚持。\n" +
+          "9. 环境适应：根据environment字段给出适当建议（如户外注意防晒，健身房注意安全等）。\n" +
+          "10. **避免频繁介入**：参考[PROACTIVE]或[QUES]服务记录的时间戳，如果距离上次服务不足15秒，则不介入。\n" +
+          "11. 识别置信度低（confidence < 0.6）时，不要基于不确定的数据分析，改为给出鼓励性建议。\n" +
+          "12. 运动计划：根据用户的运动模式，可适时建议今天的运动目标或下一步动作。\n" +
+          "13. 有效建议：避免重复的建议内容。\n" +
+          "建议文本要求：简短、口语化、适合语音播报，1-2句话，不要使用markdown或特殊符号，保持积极鼓励的语调。"
       default:
         return defaultPrompt
     }
@@ -1111,7 +1134,7 @@ struct Index {
       console.info(`aicoach_ques answer: ${answer}`)
 
       const timestamp = new Date().toISOString();
-      this.proactiveMem.push(`[${timestamp}] [QUES] Q: ${question} | A: ${answer}`);
+      this.addToProactiveMem(`[${timestamp}] [QUES] Q: ${question} | A: ${answer}`);
 
       const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, answer, [], task.task || 'aicoach_ques')
       assistantMsg.isLoading = false
@@ -1269,7 +1292,7 @@ struct Index {
 
   private async triggerProactiveService(analysis: string, taskId: string): Promise<void> {
     const timestamp = new Date().toISOString();
-    this.proactiveMem.push(`[${timestamp}] [RECORDS] ${analysis}`);
+    this.addToProactiveMem(`[${timestamp}] [RECORDS] ${analysis}`);
     await this.executeProactiveService(taskId);
   }
 
@@ -1283,7 +1306,7 @@ struct Index {
     const context = this.proactiveMem.join('\n'); // chat API需要手动拼接所有历史信息
     // const context = this.proactiveMem[this.proactiveMem.length-1] // response API自带记忆，只放最后一条记录
     // TODO proactiveMem还有来自aicoach_ques和aicoach_proactive本身的不定期新增内容，只取最后一条记录可能遗漏新内容
-    const analysisPrompt = `新增分析记录：\n${context}\n请判断是否需要主动介入并给出建议。`;
+    const analysisPrompt = `记录：\n${context}\n请判断是否需要主动介入并给出建议。`;
     this.inputText = analysisPrompt;
     this.selectedImages = [];
     let intervene = false
@@ -1309,7 +1332,7 @@ struct Index {
         };
         this.saveMessageOut(`${outDir}/message_out_aicoach_proactive.json`, output);
         const timestamp = new Date().toISOString();
-        this.proactiveMem.push(`[${timestamp}] [PROACTIVE] ${message}`);
+        this.addToProactiveMem(`[${timestamp}] [PROACTIVE] ${message}`);
         const assistantMsg = new ChatMessage(MessageRole.ASSISTANT, message, [], 'aicoach_proactive');
         assistantMsg.isLoading = false;
         this.messages[result.loadingMsgIndex] = assistantMsg;
