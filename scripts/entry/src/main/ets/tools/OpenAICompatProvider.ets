@@ -1,6 +1,9 @@
 import http from '@ohos.net.http'
 import { LLMResponse, Message, ToolDefinition, RequestBody, OpenAIMessage, APIResponse, APIResponseChoice, APIResponseMessage, ContentPart, ImageUrl, UsageInfo, ThinkingConfig, ReasoningConfig, InputContent, InputMediaContent, JSONResponse, ResponseItem, ResponseOutputContent, APIUsage, ResponseMessage, ResponseReasoning } from '../openaiFeature/ProtocolTypes'
 
+const TAG: string = 'OpenAICompatProvider';
+const DOMAIN: number = 0xFF00;
+
 export class OpenAICompatProvider {
   private apiKey: string
   private apiBase: string
