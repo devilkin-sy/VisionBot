@@ -1,23 +1,126 @@
+import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
+import common from '@ohos.app.ability.common';
+import hilog from '@ohos.hilog';
+import camera from '@ohos.multimedia.camera';
+
+import { AudioDeviceManager } from '../tools/audioDeviceManager'
+import { TTSManager } from '../tools/ttsManager'
+import { cameraServiceManager } from '../tools/cameraManager'
+import { AudioService } from '../tools/audioService'
+import MultiCameraPage from './MultiCameraPage'
+
+const TAG: string = 'MainPage';
+const DOMAIN: number = 0xFF00;
+
 @Entry
 @Component
 struct Index {
-  @State message: string = 'Hello World';
+  @State message: string = 'VisionBot';
+  @State permissionGranted: boolean = false;
+  @State taskStatus: string = 'none'
+  @State @Watch('onCameraChanged') selectedCamera: number = 0
+  @State CameraServiceManager: cameraServiceManager = new cameraServiceManager(
+    {
+      getInTask: () => this.inTask,
+      getTaskStatus: () => this.taskStatus,
+      setInTask: (taskStatus: boolean) => { this.inTask = taskStatus },
+      setMsg: (msg: string) => { this.message = msg }
+    }
+  )
+
+  private myController: XComponentController = new XComponentController();
+  private inTask: boolean = false
+  private multiCameraPageController: CustomDialogController = new CustomDialogController({
+    builder: MultiCameraPage({ selectedCamera: $selectedCamera }),
+    autoCancel: false,
+    customStyle: true
+  })
+  @Provide cameraManager: camera.CameraManager | null = null;
+
+  async aboutToAppear() {
+    await this.initPermissions()
+    this.cameraManager = await this.CameraServiceManager.initCamera()
+    TTSManager.initTtsEngine()
+    AudioService.initAudioService()
+  }
+
+  async aboutToDisappear() {
+    await this.CameraServiceManager.releaseCamera();
+    if (this.CameraServiceManager.resPixelMap) {
+      this.CameraServiceManager.resPixelMap.release();
+    }
+    TTSManager.clearTTS()
+    AudioService.releaseAudioService()
+  }
+
+  async initPermissions() {
+    // 申请权限
+    let permissionList: Array<Permissions> = [
+      'ohos.permission.READ_MEDIA',
+      'ohos.permission.WRITE_MEDIA',
+      'ohos.permission.MICROPHONE',
+      'ohos.permission.CAMERA',
+      'ohos.permission.DISTRIBUTED_DATASYNC'
+    ];
+    let context = getContext(this) as common.UIAbilityContext;
+    let atManager = abilityAccessCtrl.createAtManager();
+    await atManager.requestPermissionsFromUser(context, permissionList).then((data) => {
+      this.permissionGranted = true;
+    });
+  }
+
+  private onCameraChanged() {
+    hilog.info(DOMAIN, TAG, `当前选择摄像头：${this.selectedCamera}`)
+    this.CameraServiceManager.cameraPreview(this.selectedCamera)
+  }
 
   build() {
-    RelativeContainer() {
-      Text(this.message)
-        .id('HelloWorld')
-        .fontSize($r('app.float.page_text_font_size'))
-        .fontWeight(FontWeight.Bold)
-        .alignRules({
-          center: { anchor: '__container__', align: VerticalAlign.Center },
-          middle: { anchor: '__container__', align: HorizontalAlign.Center }
-        })
-        .onClick(() => {
-          this.message = 'Welcome';
-        })
+    Column({ space: 0 }) {
+      Flex({ direction: FlexDirection.Column, justifyContent: FlexAlign.Start }) {
+        // 置顶信息
+        Text(this.message)
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .margin({ top: 10 })
+
+        Stack() {
+          XComponent({
+            id: 'camera_preview',
+            type: 'surface',
+            controller: this.myController
+          })
+            .onLoad(async () => {
+              await this.initPermissions();
+              this.CameraServiceManager.surfaceId = this.myController.getXComponentSurfaceId();
+              hilog.info(DOMAIN, TAG, `xCompomnet initializing`)
+              this.myController.setXComponentSurfaceSize({ surfaceWidth: 1920, surfaceHeight: 1080 })
+              this.CameraServiceManager.cameraPreview();
+            })
+            .width('100%').height(300)
+            .renderFit(RenderFit.RESIZE_CONTAIN)
+            .backgroundColor(Color.Black)
+
+          // 右下角按钮
+          Button('相机')
+            .width(55)
+            .height(30)
+            .backgroundColor('rgba(128, 128, 128, 0.3)')
+            .fontColor(Color.White)
+            .borderRadius(10)
+            .position({ x: '70%', y: '37%' }) // 根据实际布局调整百分比
+            .onClick(() => {
+              this.multiCameraPageController.open()
+            })
+        }
+
+      }
+      .translate({ y: -30 })
+      .width('100%')
+      .height('100%')
+      .padding(20)
+      .backgroundColor(Color.White)
     }
-    .height('100%')
-    .width('100%')
   }
 }
