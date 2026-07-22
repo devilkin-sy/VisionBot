@@ -9,9 +9,11 @@ const TAG: string = 'AudioService';
 const DOMAIN: number = 0xFF00;
 
 export default class audioService {
-  private isRecording: boolean = false
+  resultText: string = ''
 
-  private resultText: string = ''
+  private isRecording: boolean = false
+  private textReady: boolean = false
+  private voiceId: number | null = null;
   private asrEngine: speechRecognizer.SpeechRecognitionEngine | undefined = undefined
   private sessionId: string = 'voice2text' + Date.now()
   private audioParam: speechRecognizer.AudioInfo = {
@@ -71,30 +73,50 @@ export default class audioService {
 
     let listener: speechRecognizer.RecognitionListener = {
       onStart: (sessionId: string, eventMessage: string) => {
-        hilog.info(DOMAIN, 'audioTest', `识别开始: ${sessionId}`)
+        hilog.info(DOMAIN, TAG, `识别开始: ${sessionId}`)
       },
       onEvent: (sessionId: string, eventCode: number, eventMessage: string) => {
-        hilog.info(DOMAIN, 'audioTest', `事件: ${eventCode} - ${eventMessage}`)
+        hilog.info(DOMAIN, TAG, `事件: ${eventCode} - ${eventMessage}`)
       },
       onResult: (sessionId: string, result: speechRecognizer.SpeechRecognitionResult) => {
-        hilog.info(DOMAIN, 'audioTest', `识别结果: ${JSON.stringify(result)}`)
+        hilog.info(DOMAIN, TAG, `识别结果: ${JSON.stringify(result)}`)
         if (result.result && result.result.trim() !== '') {
           // 修改为后续输入
           this.resultText = result.result
         }
       },
       onComplete: (sessionId: string, eventMessage: string) => {
-        hilog.info(DOMAIN, 'audioTest', `识别完成: ${eventMessage}`)
+        this.stopRecording()
+        this.textReady = true
+        hilog.info(DOMAIN, TAG, `识别完成: ${eventMessage}`)
       },
       onError: (sessionId: string, errorCode: number, errorMessage: string) => {
         this.asrEngine?.finish(this.sessionId)
-        hilog.error(DOMAIN, 'audioTest', `识别错误: ${errorCode} - ${errorMessage}`)
+        hilog.error(DOMAIN, TAG, `识别错误: ${errorCode} - ${errorMessage}`)
         this.asrEngine?.startListening(this.recognizerParams);
-        hilog.info(DOMAIN, 'audioTest', `重启asr识别`)
+        hilog.info(DOMAIN, TAG, `重启asr识别`)
       }
     };
 
     this.asrEngine.setListener(listener);
+  }
+
+  setInputProcess(loopTime: number) {
+    this.voiceId = setInterval(() => {
+      if (this.textReady) {
+        hilog.info(DOMAIN, TAG, '语音输入更新调用')
+        // todo: state调用
+        // updateInput(this.resultText)
+        this.textReady = false
+      }
+    }, loopTime)
+  }
+
+  clearInputProcess() {
+    if (this.voiceId) {
+      clearInterval(this.voiceId)
+      this.voiceId = null
+    }
   }
 
   // 音频相关功能
