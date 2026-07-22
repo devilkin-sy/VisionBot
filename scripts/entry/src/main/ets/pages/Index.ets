@@ -46,9 +46,6 @@ struct Index {
 
   async aboutToDisappear() {
     await this.CameraServiceManager.releaseCamera();
-    if (this.CameraServiceManager.resPixelMap) {
-      this.CameraServiceManager.resPixelMap.release();
-    }
     TTSManager.clearTTS()
     AudioService.releaseAudioService()
   }
@@ -98,7 +95,7 @@ struct Index {
               this.myController.setXComponentSurfaceSize({ surfaceWidth: 1920, surfaceHeight: 1080 })
               this.CameraServiceManager.cameraPreview();
             })
-            .width('100%').height(300)
+            .width('100%').height(250)
             .renderFit(RenderFit.RESIZE_CONTAIN)
             .backgroundColor(Color.Black)
 
@@ -109,18 +106,45 @@ struct Index {
             .backgroundColor('rgba(128, 128, 128, 0.3)')
             .fontColor(Color.White)
             .borderRadius(10)
-            .position({ x: '70%', y: '37%' }) // 根据实际布局调整百分比
+            .position({ x: '80%', y: '30%' }) // 根据实际布局调整百分比
             .onClick(() => {
               this.multiCameraPageController.open()
             })
         }
 
+        Stack() {
+          Text(AudioService.resultText)
+            .fontSize(12)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+        }
+        .border({ width: 2, color: Color.Black, radius: 10, style: BorderStyle.Solid})
       }
       .translate({ y: -30 })
       .width('100%')
       .height('100%')
       .padding(20)
       .backgroundColor(Color.White)
+
+      Button(this.taskStatus === 'retrieve' ? '停止找物' : '开始找物')
+        .width('80%')
+        .height(50)
+        .position({ x: '50%', y: '93%' })  // 使用百分比定位
+        .translate({ x: '-50%', y: 0 })    // 水平居中
+        .backgroundColor(this.taskStatus === 'none' ? Color.Blue : Color.Red)
+        .onClick(() => {
+          if (this.taskStatus === 'none') {
+            this.taskStatus = 'vision'
+            this.CameraServiceManager.videoStream(1000)
+            AudioService.setInputProcess(1000)
+            AudioService.startRecording()
+          } else {
+            this.taskStatus = 'none'
+            AudioService.stopRecording()
+            this.CameraServiceManager.clearVideoStream()
+            AudioService.clearInputProcess()
+          }
+        })
     }
   }
 }

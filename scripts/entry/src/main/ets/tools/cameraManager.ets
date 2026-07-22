@@ -2,11 +2,10 @@ import hilog from '@ohos.hilog';
 import common from '@ohos.app.ability.common';
 import camera from '@ohos.multimedia.camera';
 import image from '@ohos.multimedia.image';
+import { util } from '@kit.ArkTS'
 
 const TAG: string = 'cameraManager';
 const DOMAIN: number = 0xFF00;
-const timeGap = 600
-const imgNum = 5
 
 export interface ICameraGetter {
   getInTask: () => boolean;
@@ -25,7 +24,6 @@ const CAMERA_TYPE: camera.CameraType[] = [
 
 @Observed
 export class cameraServiceManager {
-  resPixelMap: PixelMap | null = null;
   surfaceId: string = '';
 
   private videoId: number | null = null;
@@ -34,7 +32,6 @@ export class cameraServiceManager {
   private photoOutput: camera.PhotoOutput | null = null;
   private previewOutput: camera.PreviewOutput | null = null;
   private session: camera.PhotoSession | undefined = undefined;
-  private imgList: string[] = []
   private cameraGetter: ICameraGetter
 
   constructor(stateGetter: ICameraGetter) {
@@ -154,38 +151,30 @@ export class cameraServiceManager {
       }
       let imageObj: image.Image = photo.main;
       imageObj.getComponent(image.ComponentType.JPEG, (errCode: BusinessError, component: image.Component): void => {
-        hilog.info(DOMAIN, TAG, '获取图片中');
+        // hilog.info(DOMAIN, TAG, '获取图片中');
         if (errCode || component === undefined) {
           hilog.error(DOMAIN, TAG, `获取图片失败: ${errCode}`);
         }
         let buffer: ArrayBuffer;
         if (component.byteBuffer) {
           buffer = component.byteBuffer;
-
-          const imageSource: image.ImageSource = image.createImageSource(buffer);
-          const imageInfo: image.ImageInfo = imageSource.getImageInfoSync();
-
-          imageSource.createPixelMap({
-            desiredPixelFormat: image.PixelMapFormat.BGRA_8888,
-            desiredSize: {
-              width: imageInfo.size.width,
-              height: imageInfo.size.height
-            },
-            rotate: 0
-          }).then(async (pm) => {
-            // 暂时不用指尖检测特性
-            // this.processImage(pm, imageInfo.size.width, imageInfo.size.height);
-            this.resPixelMap = pm
-          }).finally(() => {
-            imageSource.release();
-            imageObj.release();
-          })
-          hilog.info(DOMAIN, TAG, '图片获取完成');
+          // 转为base64编码
+          let base64Helper = new util.Base64Helper()
+          let uint8Array = new Uint8Array(buffer)
+          let base64Img = 'data:image/jpeg;base64,' + base64Helper.encodeToStringSync(uint8Array)
+          this.onImgReady(base64Img)
+          // hilog.info(DOMAIN, TAG, '图片获取完成')
         } else {
           hilog.error(DOMAIN, TAG, 'Buffer为空');
         }
       });
     });
+  }
+
+  private onImgReady(base64Img: string) {
+    hilog.info(DOMAIN, TAG, '图片更新调用')
+    // todo: state调用
+    // updateImg(base64Img)
   }
 
   async takePhoto() {
@@ -209,7 +198,7 @@ export class cameraServiceManager {
     }
   }
 
-  videoStream() {
+  videoStream(loopTime: number) {
     try {
       let photoSettings: camera.PhotoCaptureSetting = {
         quality: camera.QualityLevel.QUALITY_LEVEL_LOW,
@@ -221,19 +210,19 @@ export class cameraServiceManager {
       }
       else {
         this.videoId = setInterval(() => {
-          if (this.cameraGetter.getTaskStatus() === 'coach' || this.cameraGetter.getTaskStatus() === 'poker') {
-            this.photoOutput?.capture(photoSettings);
-          } else {
-            // 跳出轮询
-            clearInterval(this.videoId);
-            this.videoId = null
-          }
-        }, timeGap); // 拍照间隔（ms）
+          this.photoOutput?.capture(photoSettings);
+        }, loopTime) // 拍照间隔（ms）
       }
-
     } catch (error) {
       this.cameraGetter.setMsg('拍照失败');
       hilog.error(DOMAIN, TAG, `拍照失败: ${error.message}`);
+    }
+  }
+
+  clearVideoStream() {
+    if (this.videoId) {
+      clearInterval(this.videoId);
+      this.videoId = null
     }
   }
 
