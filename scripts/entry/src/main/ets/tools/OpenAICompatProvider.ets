@@ -92,6 +92,119 @@ export class OpenAICompatProvider {
     }
   }
 
+  /**
+   * 直接接收 OpenAIMessage[] 格式的聊天接口，不做 Message->OpenAIMessage 转换。
+   * 调用方负责组装完整的 messages（含 system message）。
+   * 不注入 systemPrompt，不处理 tools。
+   * extraBody 支持 vLLM 特有参数（skip_special_tokens, greedy, top_k, repetition_penalty）。
+   */
+  async chatRaw(
+    messages: OpenAIMessage[],
+    model: string,
+    options: Record<string, string | number>,
+    extraBody?: Record<string, string | number | boolean>
+  ): Promise<LLMResponse> {
+    if (!this.apiBase) {
+      throw new Error('API base not configured')
+    }
+
+    const normalizedModel = this.normalizeModel(model, this.apiBase)
+    const requestBody = this.buildRawRequestBody(normalizedModel, messages, options, extraBody)
+
+    const url = `${this.apiBase}/chat/completions`
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json'
+    }
+
+    if (this.apiKey) {
+      headers['Authorization'] = `Bearer ${this.apiKey}`
+    }
+
+    try {
+      const httpRequest = http.createHttp()
+      const response = await httpRequest.request(url, {
+        method: http.RequestMethod.POST,
+        header: headers,
+        extraData: JSON.stringify(requestBody),
+        connectTimeout: 120000,
+        readTimeout: 120000
+      })
+
+      httpRequest.destroy()
+
+      if (response.responseCode !== 200) {
+        throw new Error(`API request failed: ${response.responseCode}, ${response.result}`)
+      }
+
+      const responseBody = response.result as string
+      return this.parseResponse(responseBody)
+    } catch (error) {
+      throw new Error(`Request failed: ${error}`)
+    }
+  }
+
+  private buildRawRequestBody(
+    model: string,
+    messages: OpenAIMessage[],
+    options: Record<string, string | number>,
+    extraBody?: Record<string, string | number | boolean>
+  ): RequestBody {
+    const requestBody = new RequestBody()
+    requestBody.model = model
+    requestBody.messages = messages
+
+    const thinkingConfig = new ThinkingConfig()
+    thinkingConfig.type = this.enableThinking ? 'enabled' : 'disabled'
+    requestBody.thinking = thinkingConfig
+
+    if (options['max_tokens'] !== undefined) {
+      let fieldName = this.maxTokensField
+      if (!fieldName) {
+        const lowerModel = model.toLowerCase()
+        if (lowerModel.includes('glm') || lowerModel.includes('o1') || lowerModel.includes('gpt-5')) {
+          fieldName = 'max_completion_tokens'
+        } else {
+          fieldName = 'max_tokens'
+        }
+      }
+      if (fieldName === 'max_completion_tokens') {
+        requestBody.max_completion_tokens = options['max_tokens'] as number
+      } else {
+        requestBody.max_tokens = options['max_tokens'] as number
+      }
+    }
+
+    if (options['temperature'] !== undefined) {
+      requestBody.temperature = options['temperature'] as number
+    }
+
+    if (options['top_p'] !== undefined) {
+      requestBody.top_p = options['top_p'] as number
+    }
+
+    if (options['presence_penalty'] !== undefined) {
+      requestBody.presence_penalty = options['presence_penalty'] as number
+    }
+
+    // vLLM extra_body fields
+    if (extraBody !== undefined) {
+      if (extraBody['skip_special_tokens'] !== undefined) {
+        requestBody.skip_special_tokens = extraBody['skip_special_tokens'] as boolean
+      }
+      if (extraBody['greedy'] !== undefined) {
+        requestBody.greedy = extraBody['greedy'] as boolean
+      }
+      if (extraBody['top_k'] !== undefined) {
+        requestBody.top_k = extraBody['top_k'] as number
+      }
+      if (extraBody['repetition_penalty'] !== undefined) {
+        requestBody.repetition_penalty = extraBody['repetition_penalty'] as number
+      }
+    }
+
+    return requestBody
+  }
+
   private buildRequestBody(
     model: string,
     messages: Message[],

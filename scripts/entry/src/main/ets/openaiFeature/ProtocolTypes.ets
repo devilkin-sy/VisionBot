@@ -105,6 +105,13 @@ export class RequestBody {
   max_tokens?: number
   max_completion_tokens?: number
   temperature?: number
+  top_p?: number
+  presence_penalty?: number
+  // vLLM extra_body fields (merged into top-level JSON by OpenAI client)
+  skip_special_tokens?: boolean
+  greedy?: boolean
+  top_k?: number
+  repetition_penalty?: number
   prompt_cache_key?: string
   previous_response_id?: string
   store?: boolean
