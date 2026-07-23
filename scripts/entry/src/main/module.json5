@@ -121,6 +121,16 @@
         "usedScene": {"abilities":["EntryAbility"],
           "when": "inuse"
         }
+      },
+      {
+        "name": "ohos.permission.INTERNET",
+        "reason": "$string:internet_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "always"
+        }
       }
     ]
   }

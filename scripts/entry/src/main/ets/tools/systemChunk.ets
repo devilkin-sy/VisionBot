@@ -167,8 +167,7 @@ export class SystemChunk {
     // 4. 追加帧数据到 currentChunk
     this.frameCount++
     this.currentChunk.frameCount++
-    const dataUrl = `data:${image.mime};base64,${image.url}`
-    this.currentChunk.imagePaths.push(dataUrl)
+    this.currentChunk.imagePaths.push(image.url)
     this.currentChunk.frameTimeRanges.push(timeRange)
     this.turnCount++
     this.currentChunk.turnCount++
@@ -182,10 +181,11 @@ export class SystemChunk {
       const asyncUserMessage = this.buildInternalUserMessage(timeRange, image, queryText)
       this.asyncSummarySegment.frameCount++
       this.asyncSummarySegment.turnCount++
-      this.asyncSummarySegment.imagePaths.push(dataUrl)
+      this.asyncSummarySegment.imagePaths.push(image.url)
       this.asyncSummarySegment.frameTimeRanges.push(timeRange)
       this.asyncSummarySegment.messages.push(asyncUserMessage)
     }
+    hilog.info(DOMAIN, TAG, `第${timeRange}秒信息更新完成`)
   }
 
   /**

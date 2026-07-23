@@ -7,11 +7,11 @@
         "material": {
           "certpath": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "00000019BF3AC5AA80030F09A7372C221CBE0E1F6F003BCAB83E8DEA1A78997754681145ADFB241EA2",
+          "keyPassword": "000000199DDB321861142C8D22DBF6627DB62DD9B72A263BC44B34865611B6649CB96D6462A5486C76",
           "profile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p12",
-          "storePassword": "0000001945E06077D813FE6DC67A3A9472422B8C8688CE664F3E0A1DA64E57A9698C3FC3D74AB6691D"
+          "storePassword": "00000019E6B44B8DB1BC10D5354D55D340A3229C4E1AC6EEEFBE6E3140C358D4D621A1C4D5C7D1EA9F"
         }
       }
     ],

@@ -39,6 +39,10 @@
     {
       "name": "camera_reason",
       "value": "需要调用相机"
+    },
+    {
+      "name": "internet_reason",
+      "value": "调用大模型api"
     }
   ]
 }

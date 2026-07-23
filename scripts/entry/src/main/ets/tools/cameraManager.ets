@@ -4,6 +4,8 @@ import camera from '@ohos.multimedia.camera';
 import image from '@ohos.multimedia.image';
 import { util } from '@kit.ArkTS'
 
+import { ImageContent } from '../openaiFeature/ChatMessage'
+
 const TAG: string = 'cameraManager';
 const DOMAIN: number = 0xFF00;
 
@@ -22,10 +24,20 @@ const CAMERA_TYPE: camera.CameraType[] = [
   camera.CameraType.CAMERA_TYPE_TRUE_DEPTH
 ]
 
+export interface imgPack {
+  img: ImageContent,
+  time: number
+}
+
 @Observed
 export class cameraServiceManager {
   surfaceId: string = '';
 
+  private currentImg: ImageContent = {
+    url: '',
+    mime: 'image/jpg'
+  }
+  private curTime: number = Date.now()
   private videoId: number | null = null;
   private cameraManager: camera.CameraManager | null = null;
   private cameraInput: camera.CameraInput | null = null;
@@ -33,6 +45,7 @@ export class cameraServiceManager {
   private previewOutput: camera.PreviewOutput | null = null;
   private session: camera.PhotoSession | undefined = undefined;
   private cameraGetter: ICameraGetter
+  private base64Helper = new util.Base64Helper()
 
   constructor(stateGetter: ICameraGetter) {
     this.cameraGetter = stateGetter;
@@ -159,10 +172,10 @@ export class cameraServiceManager {
         if (component.byteBuffer) {
           buffer = component.byteBuffer;
           // 转为base64编码
-          let base64Helper = new util.Base64Helper()
           let uint8Array = new Uint8Array(buffer)
-          let base64Img = 'data:image/jpeg;base64,' + base64Helper.encodeToStringSync(uint8Array)
-          this.onImgReady(base64Img)
+          let base64Img = this.base64Helper.encodeToStringSync(uint8Array)
+          this.currentImg.url = base64Img
+          this.curTime = Date.now()
           // hilog.info(DOMAIN, TAG, '图片获取完成')
         } else {
           hilog.error(DOMAIN, TAG, 'Buffer为空');
@@ -171,10 +184,13 @@ export class cameraServiceManager {
     });
   }
 
-  private onImgReady(base64Img: string) {
-    hilog.info(DOMAIN, TAG, '图片更新调用')
-    // todo: state调用
-    // updateImg(base64Img)
+  getCurrentImg(): imgPack {
+    hilog.info(DOMAIN, TAG, '获取图片调用')
+    let ImgPack: imgPack = {
+      img: this.currentImg,
+      time: this.curTime
+    }
+    return ImgPack
   }
 
   async takePhoto() {
@@ -212,6 +228,7 @@ export class cameraServiceManager {
         this.videoId = setInterval(() => {
           this.photoOutput?.capture(photoSettings);
         }, loopTime) // 拍照间隔（ms）
+        hilog.info(DOMAIN, TAG, `开始拍照循环: ${this.videoId}`)
       }
     } catch (error) {
       this.cameraGetter.setMsg('拍照失败');
@@ -220,8 +237,9 @@ export class cameraServiceManager {
   }
 
   clearVideoStream() {
-    if (this.videoId) {
-      clearInterval(this.videoId);
+    if (this.videoId != null) {
+      hilog.info(DOMAIN, TAG, '触发拍照循环清除')
+      clearInterval(this.videoId)
       this.videoId = null
     }
   }

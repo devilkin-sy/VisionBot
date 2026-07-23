@@ -15,6 +15,7 @@ local.properties/
 .vscode/
 assets/demo*
 assets/reference
+scripts/build_profile.json5
 
 # for C++
 # Prerequisites

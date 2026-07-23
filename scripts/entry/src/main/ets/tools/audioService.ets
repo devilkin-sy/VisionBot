@@ -8,12 +8,12 @@ import { AudioDeviceManager } from './audioDeviceManager'
 const TAG: string = 'AudioService';
 const DOMAIN: number = 0xFF00;
 
-export default class audioService {
+@Observed
+export class audioService {
   resultText: string = ''
 
   private isRecording: boolean = false
   private textReady: boolean = false
-  private voiceId: number | null = null;
   private asrEngine: speechRecognizer.SpeechRecognitionEngine | undefined = undefined
   private sessionId: string = 'voice2text' + Date.now()
   private audioParam: speechRecognizer.AudioInfo = {
@@ -101,22 +101,12 @@ export default class audioService {
     this.asrEngine.setListener(listener);
   }
 
-  setInputProcess(loopTime: number) {
-    this.voiceId = setInterval(() => {
-      if (this.textReady) {
-        hilog.info(DOMAIN, TAG, '语音输入更新调用')
-        // todo: state调用
-        // updateInput(this.resultText)
-        this.textReady = false
-      }
-    }, loopTime)
-  }
-
-  clearInputProcess() {
-    if (this.voiceId) {
-      clearInterval(this.voiceId)
-      this.voiceId = null
+  getCurrentText(): string {
+    if (this.textReady) {
+      this.textReady = false
+      return this.resultText
     }
+    return ''
   }
 
   // 音频相关功能
@@ -229,5 +219,3 @@ export default class audioService {
     this.releaseAudioStream()
   }
 }
-
-export const AudioService = new audioService();
