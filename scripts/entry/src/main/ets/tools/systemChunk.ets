@@ -871,10 +871,11 @@ export class SystemChunk {
       'temperature': MID_TERM_TEMPERATURE,
       'top_p': MID_TERM_TOP_P
     }
-
+    hilog.info(DOMAIN, TAG, `获取summary输入${messages}`)
     const response: LLMResponse = await this.summaryProvider.chatRaw(
       messages, this.summaryModel, options
     )
+    hilog.info(DOMAIN, TAG, `获取summary结果${response.content}`)
     return response.content
   }
 
@@ -922,6 +923,7 @@ export class SystemChunk {
     const response: LLMResponse = await this.summaryProvider.chatRaw(
       messages, this.longTermModel, options
     )
+    hilog.info(DOMAIN, TAG, `获取中期记忆总结${response.content}`)
     const compressedNew = `<${mergedRange}>\n${response.content}`
 
     // 追加到长期记忆

@@ -98,10 +98,10 @@ export class cameraServiceManager {
       hilog.info(DOMAIN, TAG, `该相机支持的分辨率: ${supportResolution}`);
       // 相机默认分辨率为480*480
       let targetPreviewProfile = outputCapability.previewProfiles.find((profile) => {
-        return profile.size.height === 480 && profile.size.width === 640;
+        return profile.size.height === 480 && profile.size.width === 480;
       }) || outputCapability.previewProfiles[0];
       let targetPhotoProfile = outputCapability.photoProfiles.find((profile) => {
-        return profile.size.height === 480 && profile.size.width === 640;
+        return profile.size.height === 480 && profile.size.width === 480;
       }) || outputCapability.photoProfiles[0];
       hilog.info(DOMAIN, TAG, `选择预览分辨率: ${targetPreviewProfile.size.width}x${targetPreviewProfile.size.height}, format: ${targetPreviewProfile.format}`)
       hilog.info(DOMAIN, TAG, `选择拍照分辨率: ${targetPhotoProfile.size.width}x${targetPhotoProfile.size.height}, format: ${targetPreviewProfile.format}`)
@@ -170,16 +170,47 @@ export class cameraServiceManager {
         }
         let buffer: ArrayBuffer;
         if (component.byteBuffer) {
-          buffer = component.byteBuffer;
-          // 转为base64编码
-          let uint8Array = new Uint8Array(buffer)
-          let base64Img = this.base64Helper.encodeToStringSync(uint8Array)
-          this.currentImg.url = base64Img
-          this.curTime = Date.now()
+          buffer = component.byteBuffer
+          // 先转为pixelmap以进行压缩
+          const imageSource: image.ImageSource = image.createImageSource(buffer);
+          imageSource.createPixelMap({
+            desiredPixelFormat: image.PixelMapFormat.BGRA_8888,
+            desiredSize: {
+              width: 480,
+              height: 480
+            },
+            rotate: 0
+          }).then(async (pm) => {
+            const imagePacker = image.createImagePacker(); // 创建编码器
+            const packOpts: image.PackingOption = {
+              format: 'image/jpeg', // 指定JPG格式
+              quality: 80,          // 压缩质量（1-100）
+              desiredDynamicRange: image.PackingDynamicRange.AUTO // HDR自适应
+            };
+            // 压缩
+            const jpgData: ArrayBuffer = await imagePacker.packToData(pm, packOpts);
+            // 转为base64
+            const compressedUint8Array = new Uint8Array(jpgData)
+            const base64Img = await this.base64Helper.encodeToStringSync(compressedUint8Array)
+            this.currentImg.url = base64Img
+            this.curTime = Date.now()
+            hilog.info(DOMAIN, TAG, `当前帧base64长度${base64Img.length}`)
+            pm.release()
+          }).finally(() => {
+            imageSource.release()
+            imageObj.release()
+          })
+          // 直接转为base64编码
+          // const uint8Array = new Uint8Array(buffer)
+          // let base64Img = this.base64Helper.encodeToStringSync(uint8Array)
+          // hilog.info(DOMAIN, TAG, `当前帧base64长度${base64Img.length}`)
+          // this.currentImg.url = base64Img
+          // this.curTime = Date.now()
           // 释放image资源
-          imageObj.release()
+          // imageObj.release()
           // hilog.info(DOMAIN, TAG, '图片获取完成')
         } else {
+          imageObj.release()
           hilog.error(DOMAIN, TAG, 'Buffer为空');
         }
       });

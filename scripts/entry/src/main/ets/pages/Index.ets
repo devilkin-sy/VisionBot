@@ -125,7 +125,7 @@ struct Index {
     )
     this.startTime = Date.now()
     this.CameraServiceManager.videoStream(1000)
-    this.setServiceLoop()
+    this.setServiceLoop(1000)
     this.AudioService.startRecording()
   }
 
@@ -140,7 +140,7 @@ struct Index {
       hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
       return
     }
-    this.serviceLoopId = setInterval(() => {
+    this.serviceLoopId = setInterval(async () => {
       // 判断是否进入后台需要继续传输
       if (this.transmitting) {
         // 传入用户输入
@@ -156,7 +156,7 @@ struct Index {
         this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
         // 获取数据并访问api
-        this.callMainModel(timeFormat)
+        await this.callMainModel(timeFormat)
       }
     }, loopTime)
   }
