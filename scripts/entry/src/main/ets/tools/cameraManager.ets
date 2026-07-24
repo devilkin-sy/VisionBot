@@ -176,6 +176,8 @@ export class cameraServiceManager {
           let base64Img = this.base64Helper.encodeToStringSync(uint8Array)
           this.currentImg.url = base64Img
           this.curTime = Date.now()
+          // 释放image资源
+          imageObj.release()
           // hilog.info(DOMAIN, TAG, '图片获取完成')
         } else {
           hilog.error(DOMAIN, TAG, 'Buffer为空');
