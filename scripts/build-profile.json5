@@ -1,20 +1,5 @@
 {
   "app": {
-    "signingConfigs": [
-      {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "000000199DDB321861142C8D22DBF6627DB62DD9B72A263BC44B34865611B6649CB96D6462A5486C76",
-          "profile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p12",
-          "storePassword": "00000019E6B44B8DB1BC10D5354D55D340A3229C4E1AC6EEEFBE6E3140C358D4D621A1C4D5C7D1EA9F"
-        }
-      }
-    ],
     "products": [
       {
         "name": "default",

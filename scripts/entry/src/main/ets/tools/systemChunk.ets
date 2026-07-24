@@ -62,7 +62,6 @@ class MidTermEntry {
 class CurrentChunk {
   messages: OpenAIMessage[] = []
   responseRecords: ResponseRecord[] = []
-  imagePaths: string[] = []        // data URL 格式（data:image/jpeg;base64,...）
   frameTimeRanges: string[] = []
   frameCount: number = 0
   turnCount: number = 0
@@ -167,7 +166,6 @@ export class SystemChunk {
     // 4. 追加帧数据到 currentChunk
     this.frameCount++
     this.currentChunk.frameCount++
-    this.currentChunk.imagePaths.push(image.url)
     this.currentChunk.frameTimeRanges.push(timeRange)
     this.turnCount++
     this.currentChunk.turnCount++
@@ -176,14 +174,12 @@ export class SystemChunk {
     const userMessage = this.buildInternalUserMessage(timeRange, image, queryText)
     this.currentChunk.messages.push(userMessage)
 
-    // 6. 追加到 asyncSummarySegment（async_summary 模式）
+    // 6. 追加到 asyncSummarySegment（共享 message 引用，避免图像数据冗余拷贝）
     if (ASYNC_SUMMARY_LEAD_FRAMES > 0) {
-      const asyncUserMessage = this.buildInternalUserMessage(timeRange, image, queryText)
       this.asyncSummarySegment.frameCount++
       this.asyncSummarySegment.turnCount++
-      this.asyncSummarySegment.imagePaths.push(image.url)
       this.asyncSummarySegment.frameTimeRanges.push(timeRange)
-      this.asyncSummarySegment.messages.push(asyncUserMessage)
+      this.asyncSummarySegment.messages.push(userMessage)
     }
     hilog.info(DOMAIN, TAG, `第${timeRange}秒信息更新完成`)
   }
@@ -208,12 +204,9 @@ export class SystemChunk {
     assistantMsg.content = generatedText
     this.currentChunk.messages.push(assistantMsg)
 
-    // 追加到 asyncSummarySegment 并检查是否提交 async summary
+    // 追加到 asyncSummarySegment 并检查是否提交 async summary（共享引用）
     if (ASYNC_SUMMARY_LEAD_FRAMES > 0) {
-      const asyncAssistantMsg = new OpenAIMessage()
-      asyncAssistantMsg.role = 'assistant'
-      asyncAssistantMsg.content = generatedText
-      this.asyncSummarySegment.messages.push(asyncAssistantMsg)
+      this.asyncSummarySegment.messages.push(assistantMsg)
       this.submitAsyncSummaryIfNeeded()
     }
   }
@@ -639,9 +632,6 @@ export class SystemChunk {
     for (let i = 0; i < chunk.messages.length; i++) {
       snapshot.messages.push(chunk.messages[i])
     }
-    for (let i = 0; i < chunk.imagePaths.length; i++) {
-      snapshot.imagePaths.push(chunk.imagePaths[i])
-    }
     for (let i = 0; i < chunk.frameTimeRanges.length; i++) {
       snapshot.frameTimeRanges.push(chunk.frameTimeRanges[i])
     }
@@ -661,8 +651,9 @@ export class SystemChunk {
     summaryIndex: number
   ): Promise<MidTermEntry> {
     const frameRange = this.computeChunkFrameRange(snapshot)
+    const imagePaths = this.extractImagePathsFromMessages(snapshot.messages)
     const keyFrames = this.selectKeyFrames(
-      snapshot.imagePaths,
+      imagePaths,
       snapshot.frameTimeRanges
     )
 
@@ -748,22 +739,26 @@ export class SystemChunk {
   }
 
   private async commitJobs(jobs: AsyncSummaryJob[]): Promise<void> {
-    for (let i = 0; i < jobs.length; i++) {
-      const job = jobs[i]
-      try {
-        if (job.promise !== null) {
-          const entry = await job.promise
-          this.midTermSummaries.push(entry)
-          hilog.info(DOMAIN, TAG,
-            `committed async mid-summary ${job.summaryIndex} (in commitJobs)`)
+    try {
+      for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i]
+        try {
+          if (job.promise !== null) {
+            const entry = await job.promise
+            this.midTermSummaries.push(entry)
+            hilog.info(DOMAIN, TAG,
+              `committed async mid-summary ${job.summaryIndex} (in commitJobs)`)
+          }
+        } catch (e) {
+          hilog.error(DOMAIN, TAG, `commitJobs failed: ${e}`)
         }
-      } catch (e) {
-        hilog.error(DOMAIN, TAG, `commitJobs failed: ${e}`)
-      }
 
-      if (this.midTermSummaries.length >= COMPRESS_EVERY_N_CHUNKS) {
-        await this.compressMidTerms()
+        if (this.midTermSummaries.length >= COMPRESS_EVERY_N_CHUNKS) {
+          await this.compressMidTerms()
+        }
       }
+    } finally {
+      this.inFlightSummary = null
     }
   }
 
@@ -943,6 +938,31 @@ export class SystemChunk {
       DOMAIN, TAG,
       `long-term compression batch=${batchIndex} range=${mergedRange}`
     )
+  }
+
+  // ================================================================
+  //  内部：从 messages 提取图像 data URL（替代冗余的 imagePaths 字段）
+  // ================================================================
+
+  private extractImagePathsFromMessages(messages: OpenAIMessage[]): string[] {
+    const paths: string[] = []
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i]
+      if (msg.role !== 'user') {
+        continue
+      }
+      const content = msg.content
+      if (!Array.isArray(content)) {
+        continue
+      }
+      const parts = content as ContentPart[]
+      for (let j = 0; j < parts.length; j++) {
+        if (parts[j].type === 'image_url' && parts[j].image_url) {
+          paths.push(parts[j].image_url!.url)
+        }
+      }
+    }
+    return paths
   }
 
   // ================================================================
