@@ -23,6 +23,21 @@
       {
         "name": "release"
       }
+    ],
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "00000019696E2BBACF1A4F14B9EFCDD9C9C5DBD4C10B734AAE0C1E4EDF6676068EA5DD912EA577FC8C",
+          "profile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p12",
+          "storePassword": "00000019BC014B33035814A11EFEBE7B996B18F8D35D58135883E58A937502A8291A2D99EAF4D484A0"
+        }
+      }
     ]
   },
   "modules": [

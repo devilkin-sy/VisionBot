@@ -29,7 +29,7 @@ interface LMConfig {
 
 @Entry
 @Component
-struct Index {
+struct Index{
   @State message: string = 'VisionBot';
   @State replyMsg: string = '';
   @State permissionGranted: boolean = false;
@@ -124,15 +124,15 @@ struct Index {
       'Qwen3-VL-4B-Instruct'                              // longTermModel：长期压缩用
     )
     this.startTime = Date.now()
-    this.CameraServiceManager.videoStream(1000)
-    this.setServiceLoop(1000)
+    this.CameraServiceManager.videoStream(1500)
+    this.setServiceLoop(1500)
     this.AudioService.startRecording()
   }
 
-  private stopVisionBotService() {
-    this.AudioService.stopRecording()
+  private async stopVisionBotService() {
     this.CameraServiceManager.clearVideoStream()
-    this.clearServiceLoop()
+    await this.clearServiceLoop()
+    await this.AudioService.stopRecording()
   }
 
   private async setServiceLoop(loopTime: number = 1000) {
@@ -163,6 +163,7 @@ struct Index {
 
   private clearServiceLoop() {
     if (this.serviceLoopId != null) {
+      this.AudioService.clearText()
       clearInterval(this.serviceLoopId)
       this.serviceLoopId = null
     }

@@ -77,7 +77,7 @@ export default class ttsManager {
 
     // 设置播报相关参数
     let extraParam: Record<string, Object> = {"queueMode": queue, "speed": 1.2, "volume": 1, "pitch": 1, "languageContext": 'zh-CN',
-      "audioType": "pcm", "soundChannel": 2, "playType": 1 }
+      "audioType": "pcm", "soundChannel": 3, "playType": 1 }
     let speakParams: textToSpeech.SpeakParams = {
       requestId: id, // requestId在同一实例内仅能用一次，请勿重复设置
       extraParams: extraParam
