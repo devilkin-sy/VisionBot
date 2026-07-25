@@ -51,6 +51,7 @@ export const MID_TERM_TOP_P: number = 0.9
 export const LONG_TERM_MAX_TOKENS: number = 2000
 export const LONG_TERM_TEMPERATURE: number = 1.0
 export const LONG_TERM_TOP_P: number = 1.0
+export const LONG_TERM_MEMORY_WINDOW: number = 40
 export const KEY_FRAMES_PER_CHUNK: number = 8
 export const PROMPT_PHASE_SECONDS: number = 10.0
 export const ASYNC_SUMMARY_LEAD_FRAMES: number = 10

@@ -25,6 +25,7 @@ import {
   LONG_TERM_MAX_TOKENS,
   LONG_TERM_TEMPERATURE,
   LONG_TERM_TOP_P,
+  LONG_TERM_MEMORY_WINDOW,
   KEY_FRAMES_PER_CHUNK,
   PROMPT_PHASE_SECONDS,
   ASYNC_SUMMARY_LEAD_FRAMES,
@@ -85,6 +86,12 @@ class AsyncSummaryJob {
   result: MidTermEntry | null = null
 }
 
+class LongTermHistoryEntry {
+  batchIndex: number = 0
+  compressedText: string = ''
+  frameRange: string = ''
+}
+
 // ========== SystemChunk 数据中心 ==========
 
 export class SystemChunk {
@@ -93,6 +100,7 @@ export class SystemChunk {
 
   // ----- 跨 chunk 记忆 -----
   private longTermMemory: string = ''
+  private longTermHistory: LongTermHistoryEntry[] = []
   private qaHistory: QAEntry[] = []
   private midTermSummaries: MidTermEntry[] = []
 
@@ -927,6 +935,28 @@ export class SystemChunk {
       this.longTermMemory = compressedNew
     }
 
+    // 记录本次压缩的单次结果到 longTermHistory
+    const historyEntry = new LongTermHistoryEntry()
+    historyEntry.batchIndex = batchIndex
+    historyEntry.compressedText = compressedNew
+    historyEntry.frameRange = mergedRange
+    this.longTermHistory.push(historyEntry)
+
+    // 滑动窗口：超出 window 则丢弃最旧块并重建 longTermMemory
+    if (LONG_TERM_MEMORY_WINDOW > 0 && this.longTermHistory.length > LONG_TERM_MEMORY_WINDOW) {
+      const droppedCount = this.longTermHistory.length - LONG_TERM_MEMORY_WINDOW
+      this.longTermHistory.splice(0, droppedCount)
+      // 用剩余块重建 longTermMemory
+      const remainingParts: string[] = []
+      for (let i = 0; i < this.longTermHistory.length; i++) {
+        const text = this.longTermHistory[i].compressedText.replace(/\s+$/, '')
+        remainingParts.push(text)
+      }
+      this.longTermMemory = remainingParts.join('\n\n')
+      hilog.info(DOMAIN, TAG,
+        `long-term window slide: dropped ${droppedCount} old blocks, rebuilt from ${this.longTermHistory.length} blocks`)
+    }
+
     // 标记并清空中期摘要
     for (let i = 0; i < this.midTermSummaries.length; i++) {
       this.midTermSummaries[i].compressedToLongTerm = true
@@ -935,7 +965,7 @@ export class SystemChunk {
 
     hilog.info(
       DOMAIN, TAG,
-      `long-term compression batch=${batchIndex} range=${mergedRange}`
+      `long-term compression batch=${batchIndex} range=${mergedRange} history=${this.longTermHistory.length}/${LONG_TERM_MEMORY_WINDOW}`
     )
   }
 
