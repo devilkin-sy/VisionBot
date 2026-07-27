@@ -83,7 +83,6 @@ struct Index{
   }
 
   onPageShow(): void {
-    this.transmitting = true
     this.CameraServiceManager.cameraPreview()
     if (this.taskStatus === 'vision') {
       this.CameraServiceManager.videoStream(1000)
@@ -131,7 +130,7 @@ struct Index{
 
   private async stopVisionBotService() {
     this.CameraServiceManager.clearVideoStream()
-    await this.clearServiceLoop()
+    this.clearServiceLoop()
     await this.AudioService.stopRecording()
   }
 
@@ -306,7 +305,7 @@ struct Index{
       .padding(20)
       .backgroundColor(Color.White)
 
-      Button(this.taskStatus === 'retrieve' ? '停止找物' : '开始找物')
+      Button(this.taskStatus === 'vision' ? '停止服务' : '开始服务')
         .width('80%')
         .height(50)
         .position({ x: '50%', y: '93%' })  // 使用百分比定位

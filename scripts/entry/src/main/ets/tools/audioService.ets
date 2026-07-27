@@ -13,7 +13,7 @@ const ENERGY_THRESHOLD: number = 600;        // RMS 能量阈值（16bit PCM，�
 const WARMUP_FRAMES: number = 25;             // 25 帧 ≈ 500ms
 
 const SPEECH_START_FRAMES: number = 5;       // 连续 N 帧超阈值 → 开始说话（~60ms）
-const SILENCE_END_FRAMES: number = 30;       // 连续 M 帧低于阈值 → 说完话（~300ms 尾静音）
+const SILENCE_END_FRAMES: number = 20;       // 连续 M 帧低于阈值 → 说完话（~300ms 尾静音）
 const PRE_BUFFER_FRAMES: number = 5;         // 预缓冲帧数（保留说话前的音频，避免切掉首字）
 enum VadState {
   IDLE,           // 等待声音
@@ -164,9 +164,7 @@ export class audioService {
 
   getCurrentText(): string {
     if (this.textReady) {
-      hilog.info(DOMAIN, TAG, 'in here')
       this.textReady = false
-      // 重新启动录音
       this.restartRecording()
       return this.resultText
     }
@@ -229,6 +227,9 @@ export class audioService {
       return;
     }
 
+    if (!this.audioCapturer) {
+      this.audioCapturer = await audio.createAudioCapturer(this.audioCapturerOptions);
+    }
     // 启动采集
     if (this.audioCapturer) {
       this.readDataCallback = (buffer: ArrayBuffer) => {
@@ -286,6 +287,15 @@ export class audioService {
           }
         });
       }
+      // 直接release capturer方便重启
+      this.audioCapturer.release((err: BusinessError) => {
+        if (err) {
+          hilog.warn(DOMAIN, TAG, `release 抔误: ${err.message}`);
+        } else {
+          this.audioCapturer = null
+          hilog.info(DOMAIN, TAG, '录音已释放');
+        }
+      })
     }
   }
 
