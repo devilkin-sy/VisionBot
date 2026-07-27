@@ -43,7 +43,11 @@ struct Index{
       setMsg: (msg: string) => { this.message = msg }
     }
   )
-  @State AudioService: audioService = new audioService()
+  @State AudioService: audioService = new audioService({
+    onSpeechDetected: () => {
+      TTSManager.stopImmediately();
+    }
+  })
 
   private context = getContext(this) as common.UIAbilityContext;
   private transmitting: boolean = true
@@ -77,6 +81,7 @@ struct Index{
   }
 
   async aboutToDisappear() {
+    TTSManager.stopImmediately()
     await this.CameraServiceManager.releaseCamera();
     TTSManager.clearTTS()
     this.AudioService.releaseAudioService()
@@ -92,6 +97,7 @@ struct Index{
   }
 
   async onPageHide() {
+    TTSManager.stopImmediately()
     this.transmitting = false
     await this.CameraServiceManager.releaseCamera()
     this.AudioService.stopRecording()
@@ -317,6 +323,7 @@ struct Index{
             this.startVisionBotService()
           } else {
             this.taskStatus = 'none'
+            TTSManager.stopImmediately()
             this.stopVisionBotService()
           }
         })

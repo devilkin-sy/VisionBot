@@ -20,28 +20,17 @@ enum VadState {
   SPEAKING,       // 正在说话
 }
 
-// 回调接口
-export interface VadCallback {
-  /** 一段完整的话录完时回调（PCM buffer） */
-  onSpeechEnd(pcmBuffer: ArrayBuffer, durationMs: number): void;
-  /** 检测到开始说话（可用于 UI 提示） */
-  onSpeechStart?(): void;
-}
-
-export interface VADInitOpt {
-  energyThreshold?: number,
-  silenceEndFrames?: number,
-  speechStartFrames?: number
-}
-
-export interface asrInfo {
-  pcm: ArrayBuffer,
-  duration: number
+export interface AudioServiceOptions {
+  /** 检测到开始说话时触发（用于停止 TTS 等） */
+  onSpeechDetected?: () => void;
+  /** 检测到一句话结束（ASR onComplete）时触发 */
+  onSpeechEnd?: () => void;
 }
 
 @Observed
 export class audioService {
   resultText: string = ''
+  onSpeechDetected: (() => void) | null = null
 
   private isRecording: boolean = false
   private textReady: boolean = false
@@ -104,6 +93,12 @@ export class audioService {
   private calibrateTarget: number = 0;
   private calibrateResolve: (() => void) | null = null;
 
+  constructor(opts?: AudioServiceOptions) {
+    if (opts?.onSpeechDetected) {
+      this.onSpeechDetected = opts.onSpeechDetected;
+    }
+  }
+
   initAudioService() {
     this.initEngine()
     this.initAudioStream()
@@ -135,6 +130,9 @@ export class audioService {
 
     let listener: speechRecognizer.RecognitionListener = {
       onStart: (sessionId: string, eventMessage: string) => {
+        if (this.onSpeechDetected) {
+          this.onSpeechDetected()
+        }
         hilog.info(DOMAIN, TAG, `识别开始: ${sessionId}`)
       },
       onEvent: (sessionId: string, eventCode: number, eventMessage: string) => {
