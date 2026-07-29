@@ -98,10 +98,10 @@ export class cameraServiceManager {
       hilog.info(DOMAIN, TAG, `该相机支持的分辨率: ${supportResolution}`);
       // 相机默认分辨率为480*480
       let targetPreviewProfile = outputCapability.previewProfiles.find((profile) => {
-        return profile.size.height === 480 && profile.size.width === 480;
+        return profile.size.height === 460 && profile.size.width === 640;
       }) || outputCapability.previewProfiles[0];
       let targetPhotoProfile = outputCapability.photoProfiles.find((profile) => {
-        return profile.size.height === 480 && profile.size.width === 480;
+        return profile.size.height === 480 && profile.size.width === 640;
       }) || outputCapability.photoProfiles[0];
       hilog.info(DOMAIN, TAG, `选择预览分辨率: ${targetPreviewProfile.size.width}x${targetPreviewProfile.size.height}, format: ${targetPreviewProfile.format}`)
       hilog.info(DOMAIN, TAG, `选择拍照分辨率: ${targetPhotoProfile.size.width}x${targetPhotoProfile.size.height}, format: ${targetPreviewProfile.format}`)
@@ -176,7 +176,7 @@ export class cameraServiceManager {
           imageSource.createPixelMap({
             desiredPixelFormat: image.PixelMapFormat.BGRA_8888,
             desiredSize: {
-              width: 480,
+              width: 640,
               height: 480
             },
             rotate: 0
@@ -184,7 +184,7 @@ export class cameraServiceManager {
             const imagePacker = image.createImagePacker(); // 创建编码器
             const packOpts: image.PackingOption = {
               format: 'image/jpeg', // 指定JPG格式
-              quality: 80,          // 压缩质量（1-100）
+              quality: 85,          // 压缩质量（1-100）
               desiredDynamicRange: image.PackingDynamicRange.AUTO // HDR自适应
             };
             // 压缩

@@ -68,7 +68,7 @@ struct Index{
   }
   private vlProvider: OpenAICompatProvider = new OpenAICompatProvider(
     'EMPTY',
-    'https://u740374-ab00-773a9c97.westb.seetacloud.com:8443/v1'
+    'https://u740374-90fc-3ce04d45.westb.seetacloud.com:8443/v1'
   )
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
 
@@ -123,14 +123,14 @@ struct Index{
     this.dataCenter = new SystemChunk(
       new OpenAICompatProvider(
         'EMPTY',
-        'https://uu740374-ab00-773a9c97.westb.seetacloud.com:8443/v1'        // 或其他在线大模型 API
+        'https://uu740374-90fc-3ce04d45.westb.seetacloud.com:8443/v1'        // 或其他在线大模型 API
       ),
       'Qwen3-VL-4B-Instruct',                             // summaryModel：中期摘要用
       'Qwen3-VL-4B-Instruct'                              // longTermModel：长期压缩用
     )
     this.startTime = Date.now()
-    this.CameraServiceManager.videoStream(1500)
-    this.setServiceLoop(1500)
+    this.CameraServiceManager.videoStream(1000)
+    this.setServiceLoop(1000)
     this.AudioService.startRecording()
   }
 
@@ -145,32 +145,56 @@ struct Index{
       hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
       return
     }
-    this.serviceLoopId = setInterval(async () => {
-      // 判断是否进入后台需要继续传输
-      if (this.transmitting) {
-        // 传入用户输入
-        let curImgPack = this.CameraServiceManager.getCurrentImg()
-        if (curImgPack.img.url === '') {
-          hilog.warn(DOMAIN, TAG, '未读取到有效图片')
-          return
-        }
-        const elapsedSec = (curImgPack.time - this.startTime) / 1000
-        let timeFormat = `${elapsedSec.toFixed(1)} seconds`
-        let curText = this.AudioService.getCurrentText()
-        hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
-        this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
-        // 获取数据并访问api
-        await this.callMainModel(timeFormat)
+    // 先清掉旧循环
+    if (this.serviceLoopId !== -1) {
+      clearTimeout(this.serviceLoopId)
+      this.serviceLoopId = -1
+    }
+
+    const loop = async () => {
+      if (this.serviceLoopId === -1) return
+
+      // ★ 记录本次循环开始时间
+      const loopStart = Date.now()
+      hilog.info(DOMAIN, TAG, `循环开始: ${new Date(loopStart).toISOString()}`)
+
+      try {
+        if (this.transmitting) {
+          const curImgPack = this.CameraServiceManager.getCurrentImg()
+          if (curImgPack.img.url === '') {
+            hilog.warn(DOMAIN, TAG, '未读取到有效图片')
+            return
+          }
+          const elapsedSec = (curImgPack.time - this.startTime) / 1000
+          const timeFormat = `${elapsedSec.toFixed(1)} seconds`
+          const curText = this.AudioService.getCurrentText()
+          hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
+          this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
+
+          await this.callMainModel(timeFormat)
+        }
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, `循环异常: ${e}`)
+      } finally {
+        if (this.serviceLoopId === -1) return
+
+        // ★ 计算本次循环实际耗时
+        const elapsed = Date.now() - loopStart
+        // 耗时不足 loopTime 则补齐等待，超过则立即开始下一次
+        const waitMs = Math.max(0, loopTime - elapsed)
+        this.serviceLoopId = setTimeout(loop, waitMs)
       }
-    }, loopTime)
+    }
+
+    this.serviceLoopId = setTimeout(loop, 0)
   }
 
   private clearServiceLoop() {
-    if (this.serviceLoopId != null) {
+    if (this.serviceLoopId != -1) {
       this.AudioService.clearText()
       clearInterval(this.serviceLoopId)
-      this.serviceLoopId = null
+      this.serviceLoopId = -1
     }
   }
 
