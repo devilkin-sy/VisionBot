@@ -35,9 +35,40 @@ export interface SaucAsrResultListener {
   onClose: () => void;
 }
 
+/**
+ * 火山引擎 SAUC 双向流式 ASR 控制器
+ *
+ * 连接与会话分离设计：
+ * - WebSocket 连接是持久的，建立后可复用，不需要每段语音都重连
+ * - 每个"识别会话" = 1 个 full client request + N 个 audio only request + 1 个负包
+ * - 会话进行中（sessionActive=true）不允许发新的 full client request，否则服务端报 45000000
+ * - 会话结束后（收到 isLast 响应）sessionActive=false，此时才可开始下一轮
+ *
+ * 典型使用方式：
+ *   await controller.connect();                          // 应用启动时调用一次（只建连，不发 request）
+ *   await controller.startSession();                     // 每段语音开始前调用（发 full client request）
+ *   controller.sendAudio(frame1, false);                 // 流式写入音频
+ *   controller.sendAudio(frame2, false);
+ *   controller.sendAudio(lastFrame, true);               // 最后一帧触发负包
+ *   // ... 等待 onAsrText(text, true) + isLast，会话结束 ...
+ *   await controller.startSession();                     // 下一轮，复用连接
+ *   controller.sendAudio(frame1, false);
+ *   ...
+ *   await controller.disconnect();                       // 应用退出时调用
+ *
+ * 注意：startSession 内部会等待上一个会话的 isLast 响应回来后才发新的 request，
+ *      所以即使外部 onSpeechStart 触发得比 isLast 早，也不会重复发 request。
+ *      pending 期间收到的音频会被缓冲，等新会话开始后一起发送。
+ */
 export default class SaucAsrController {
   private ws: webSocket.WebSocket | null = null;
   private isConnected: boolean = false;
+  // ★ 当前是否有进行中的识别会话（发 full client request 后 true，收到 isLast 后 false）
+  // 防止在会话进行中重复发 full client request 触发服务端 45000000 错误
+  private sessionActive: boolean = false;
+  // ★ 等待上一个会话 isLast 的 resolver 队列
+  private sessionWaiters: Array<() => void> = [];
+
   private isFinishing: boolean = false;
   private isSending: boolean = false;
   private sendTimer: number = -1;
@@ -70,12 +101,19 @@ export default class SaucAsrController {
     });
   }
 
+  /**
+   * 建立 WebSocket 连接（应用启动时调用一次即可）
+   * 只负责建连，**不发送 full client request**——由 startSession() 负责
+   */
   public async connect(): Promise<void> {
     if (this.ws) {
       await this.disconnect();
     }
 
-    // 重置状态
+    // 重置所有状态
+    this.stopSending();
+    this.sessionActive = false;
+    this.sessionWaiters = [];
     this.seq = 1;
     this.audioBuffer = [];
     this.isFinishing = false;
@@ -96,8 +134,8 @@ export default class SaucAsrController {
         return;
       }
       this.isConnected = true;
-      hilog.info(DOMAIN, TAG, 'WS connected, sending full client request');
-      this.sendFullClientRequest();
+      // ★ 不在这里发 full client request，等外部调 startSession()
+      hilog.info(DOMAIN, TAG, 'WS connected, ready for startSession()');
     });
 
     this.ws.on('message', (err: BusinessError<void>, value: string | ArrayBuffer) => {
@@ -111,6 +149,8 @@ export default class SaucAsrController {
     this.ws.on('error', (err: BusinessError) => {
       hilog.error(DOMAIN, TAG, `WS error: code=${err.code}, message=${err.message}`);
       this.stopSending();
+      this.sessionActive = false;
+      this.rejectAllWaiters(`WebSocket error: ${err.message}`);
       if (this.resultListener) {
         this.resultListener.onError(`WebSocket error: ${err.message} (code=${err.code})`);
       }
@@ -120,6 +160,8 @@ export default class SaucAsrController {
     this.ws.on('close', (err: BusinessError, value: webSocket.CloseResult) => {
       hilog.info(DOMAIN, TAG, `WS closed: ${value.code}, ${value.reason}`);
       this.stopSending();
+      this.sessionActive = false;
+      this.rejectAllWaiters('WebSocket closed');
       this.isConnected = false;
       if (this.resultListener) {
         this.resultListener.onClose();
@@ -139,14 +181,84 @@ export default class SaucAsrController {
         if (err) {
           reject(new Error(`SAUC WS connect fail: ${err.message}`));
         } else {
+          // connect 回调成功即表示连接就绪，设 isConnected（on('open') 也会设，重复无害）
+          this.isConnected = true;
           resolve();
         }
       });
     });
   }
 
+  /**
+   * 开始新一轮识别会话（复用已有 WebSocket 连接，不重新建连）
+   *
+   * 解决"45000000 重复发 full client request"的关键：
+   * - 如果上一个会话还在进行（sessionActive=true），会等待 isLast 响应回来后再发新 request
+   * - pending 期间收到的音频会被缓冲，新会话开始后一起发送
+   *
+   * 每段语音开始前调用此方法；语音结束时用 sendAudio(last, true) 触发负包判停。
+   */
+  public async startSession(): Promise<void> {
+    // 未连接 → 先建连
+    if (!this.ws || !this.isConnected) {
+      hilog.info(DOMAIN, TAG, 'startSession: WS not connected, calling connect() first');
+      await this.connect();
+      // connect 成功后 isConnected=true，但没发 request，这里继续
+      await this.beginNewSession();
+      return;
+    }
+
+    // 已连接但上一个会话还没结束 → 等待 isLast
+    if (this.sessionActive) {
+      hilog.info(DOMAIN, TAG, 'startSession: previous session still active, waiting for isLast...');
+      await new Promise<void>((resolve) => {
+        this.sessionWaiters.push(resolve);
+      });
+      // isLast 触发后 sessionActive 已被置 false，waiter 已 resolve
+      // 注意：此时 audioBuffer 里可能有 pending 期间收到的音频，不能清空
+      hilog.info(DOMAIN, TAG, 'startSession: previous session ended, starting new one');
+    }
+
+    await this.beginNewSession();
+  }
+
+  /**
+   * 实际发起新会话：重置 seq/文本（不清 audioBuffer），发 full client request
+   */
+  private async beginNewSession(): Promise<void> {
+    // 只重置会话级状态，不清 audioBuffer（pending 期间可能已有音频）
+    this.stopSending();
+    this.seq = 1;
+    this.committedText = '';
+    this.partialText = '';
+    this.isFinishing = false;
+    this.isSending = false;
+
+    await this.sendFullClientRequest();
+    // sendFullClientRequest 成功后 sessionActive=true
+
+    // 如果 pending 期间缓冲了音频，启动发送
+    if (this.audioBuffer.length > 0) {
+      hilog.info(DOMAIN, TAG, `beginNewSession: flushing ${this.audioBuffer.length} buffered chunks`);
+      this.startSending();
+    }
+  }
+
+  /**
+   * 拒绝所有等待 isLast 的 waiter（用于 error/close 时）
+   */
+  private rejectAllWaiters(reason: string): void {
+    if (this.sessionWaiters.length === 0) return;
+    hilog.info(DOMAIN, TAG, `Rejecting ${this.sessionWaiters.length} session waiter(s): ${reason}`);
+    const waiters = this.sessionWaiters.splice(0);
+    for (const w of waiters) {
+      w();
+    }
+  }
+
   private async sendFullClientRequest(): Promise<void> {
     if (!this.ws || !this.isConnected) {
+      hilog.warn(DOMAIN, TAG, 'sendFullClientRequest: WS not ready, skip');
       return;
     }
 
@@ -176,7 +288,9 @@ export default class SaucAsrController {
       const request: ArrayBuffer = await buildFullClientRequest(this.seq, payload);
       this.seq++;
       this.ws.send(request);
-      hilog.info(DOMAIN, TAG, `Full client request sent, seq=${this.seq - 1}`);
+      // ★ 标记会话进行中，防止重复发 request
+      this.sessionActive = true;
+      hilog.info(DOMAIN, TAG, `Full client request sent, seq=${this.seq - 1}, sessionActive=true`);
     } catch (e) {
       hilog.error(DOMAIN, TAG, `sendFullClientRequest failed: ${e}`);
       if (this.resultListener) {
@@ -185,8 +299,14 @@ export default class SaucAsrController {
     }
   }
 
+  /**
+   * 写入音频数据
+   * - session 未激活时（上一个会话已结束、新会话还没开始），音频会被缓冲，等 startSession 后发送
+   * - session 激活时，音频进 buffer 并启动发送循环
+   */
   public sendAudio(audioData: ArrayBuffer, isLastFrame: boolean): void {
     if (!this.ws || !this.isConnected) {
+      hilog.warn(DOMAIN, TAG, 'sendAudio: WS not connected, drop audio');
       return;
     }
 
@@ -197,7 +317,8 @@ export default class SaucAsrController {
       this.isFinishing = true;
     }
 
-    if (!this.isSending) {
+    // ★ 只有 session 激活才启动发送，否则只缓冲（等 startSession 触发 beginNewSession 里启动）
+    if (this.sessionActive && !this.isSending) {
       this.startSending();
     }
   }
@@ -391,18 +512,35 @@ export default class SaucAsrController {
       }
 
       if (response.isLast) {
-        hilog.info(DOMAIN, TAG, 'Last response received');
+        // ★ 会话正式结束：标记 sessionActive=false，唤醒等待中的 startSession
+        // 注意：不清空 audioBuffer/committedText，因为 pending 期间可能已有音频进来
+        // 新会话由 beginNewSession 负责重置
+        hilog.info(DOMAIN, TAG, 'Last response received, session ended.');
+        this.sessionActive = false;
+        this.isFinishing = false;
+        this.isSending = false;
+        this.stopSending();
+        // 唤醒等待新会话的 startSession
+        const waiters = this.sessionWaiters.splice(0);
+        for (const w of waiters) {
+          w();
+        }
       }
     } catch (e) {
       hilog.error(DOMAIN, TAG, `handleMessage error: ${e}`);
     }
   }
 
+  /**
+   * 完全断开连接并释放资源（应用退出时调用）
+   * 会先把剩余音频作为最后一帧发出去，再关闭 WebSocket
+   */
   public async disconnect(): Promise<void> {
     this.stopSending();
+    this.rejectAllWaiters('disconnect called');
 
     if (this.ws && this.isConnected) {
-      if (!this.isFinishing) {
+      if (this.sessionActive && !this.isFinishing) {
         this.isFinishing = true;
         if (this.audioBuffer.length > 0) {
           let totalLen: number = 0;
@@ -431,6 +569,7 @@ export default class SaucAsrController {
     }
 
     this.isConnected = false;
+    this.sessionActive = false;
     this.isFinishing = false;
     this.audioBuffer = [];
   }

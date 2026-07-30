@@ -4,12 +4,13 @@ import hilog from '@ohos.hilog';
 import promptAction from '@ohos.promptAction';
 
 import { AudioDeviceManager } from './audioDeviceManager'
+import SaucAsrController from '../asr/SaucAsrController';
 
 const TAG: string = 'AudioService';
 const DOMAIN: number = 0xFF00;
 
 // VAD 参数
-const ENERGY_THRESHOLD: number = 600;        // RMS 能量阈值（16bit PCM，按设备实测调整）
+const ENERGY_THRESHOLD: number = 1000;        // RMS 能量阈值（16bit PCM，按设备实测调整）
 const WARMUP_FRAMES: number = 25;             // 25 帧 ≈ 500ms
 
 const SPEECH_START_FRAMES: number = 5;       // 连续 N 帧超阈值 → 开始说话（~60ms）
@@ -31,8 +32,8 @@ export interface AudioServiceOptions {
 export class audioService {
   resultText: string = ''
   onSpeechDetected: (() => void) | null = null
+  isRecording: boolean = false
 
-  private isRecording: boolean = false
   private textReady: boolean = false
   private asrEngine: speechRecognizer.SpeechRecognitionEngine | undefined = undefined
   private sessionId: string = 'voice2text' + Date.now()
@@ -67,6 +68,8 @@ export class audioService {
     streamInfo: this.audioStreamInfo,
     capturerInfo: this.audioCapturerInfo
   }
+  // asr云服务
+  private sauc: SaucAsrController = new SaucAsrController();
   // asr队列
   protected asrSessionActive: boolean = false;
   // VAD
@@ -81,6 +84,7 @@ export class audioService {
 
   // 循环预缓冲（保留说话前若干帧）
   private preBuffer: ArrayBuffer[] = [];
+  private speechBuffer: ArrayBuffer[] = [];
 
   // 配置（子类可直接覆盖成员值，或运行时 set）
   protected energyThreshold: number = ENERGY_THRESHOLD;
@@ -100,70 +104,30 @@ export class audioService {
   }
 
   initAudioService() {
-    this.initEngine()
+    this.initCloudASR()
     this.initAudioStream()
   }
 
-  // 初始化asr引擎
-  private initEngine() {
-    let extraParam: Record<string, Object> = { "locate": "CN", "recognizerMode": "short" };
-    let initParamsInfo: speechRecognizer.CreateEngineParams = {
-      language: 'zh-CN',
-      online: 1,
-      extraParams: extraParam
-    };
-
-    speechRecognizer.createEngine(initParamsInfo, (err: BusinessError, engine: speechRecognizer.SpeechRecognitionEngine) => {
-      if (!err) {
-        hilog.info(DOMAIN, TAG, '引擎创建成功');
-        this.asrEngine = engine
-        this.setListener();
-      } else {
-        hilog.error(DOMAIN, TAG, `引擎创建失败: ${err.message}`);
-      }
+  private initCloudASR() {
+    this.sauc.setResultListener({
+      onAsrText: async (text, isFinal) => {
+        if (isFinal) {
+          // 一句话最终结果
+          this.textReady = true
+        } else {
+          // 实时中间态
+          this.resultText = text
+        }
+      },
+      onError: (err) => hilog.error(DOMAIN, TAG, `ASR error: ${err}`),
+      onClose: () => hilog.info(DOMAIN, TAG, '云端ASR引擎已关闭')
     });
-  }
-
-  // 设置asr回调
-  private setListener() {
-    if (!this.asrEngine) return
-
-    let listener: speechRecognizer.RecognitionListener = {
-      onStart: (sessionId: string, eventMessage: string) => {
-        if (this.onSpeechDetected) {
-          this.onSpeechDetected()
-        }
-        hilog.info(DOMAIN, TAG, `识别开始: ${sessionId}`)
-      },
-      onEvent: (sessionId: string, eventCode: number, eventMessage: string) => {
-        hilog.info(DOMAIN, TAG, `事件: ${eventCode} - ${eventMessage}`)
-      },
-      onResult: (sessionId: string, result: speechRecognizer.SpeechRecognitionResult) => {
-        hilog.info(DOMAIN, TAG, `识别结果: ${JSON.stringify(result)}`)
-        if (result.result && result.result.trim() !== '') {
-          // 修改为后续输入
-          this.resultText = result.result
-        }
-      },
-      onComplete: (sessionId: string, eventMessage: string) => {
-        this.asrSessionActive = false
-        this.textReady = true
-        this.isRecording = false
-        hilog.info(DOMAIN, TAG, `识别完成: ${eventMessage}`)
-      },
-      onError: (sessionId: string, errorCode: number, errorMessage: string) => {
-        this.asrSessionActive = false
-        hilog.error(DOMAIN, TAG, `识别错误: ${errorCode} - ${errorMessage}`)
-      }
-    };
-
-    this.asrEngine.setListener(listener);
+    hilog.info(DOMAIN, TAG, `云端asr引擎初始化成功`)
   }
 
   getCurrentText(): string {
     if (this.textReady) {
       this.textReady = false
-      this.restartRecording()
       return this.resultText
     }
     return ''
@@ -174,13 +138,6 @@ export class audioService {
       this.resultText = ''
     }
     this.textReady = false
-  }
-
-  private restartRecording() {
-    // 重新启动录音
-    this.asrEngine?.startListening(this.recognizerParams)
-    this.isRecording = true
-    hilog.info(DOMAIN, TAG, `重新启动录音`)
   }
 
   // 音频相关功能
@@ -208,22 +165,12 @@ export class audioService {
 
   async startRecording() {
     this.textReady = false
-    if (!this.asrEngine) {
-      promptAction.showToast({ message: '引擎未就绪', duration: 2000, bottom: 200})
-      return
-    }
 
     if (this.isRecording) return
     this.isRecording = true
 
-    // 开始识别会话
-    try {
-      this.asrEngine.startListening(this.recognizerParams);
-    } catch (err) {
-      hilog.error(DOMAIN, TAG, `启动识别失败: ${err.message}`)
-      this.isRecording = false;
-      return;
-    }
+    // 连接云端asr引擎
+    await this.sauc.connect()
 
     if (!this.audioCapturer) {
       this.audioCapturer = await audio.createAudioCapturer(this.audioCapturerOptions);
@@ -242,10 +189,11 @@ export class audioService {
           hilog.error(DOMAIN, TAG, '启动录音失败');
           this.isRecording = false;
         } else {
-          this.isRecording = true;
           this.vadState = VadState.IDLE;
           this.preBuffer = [];
+          this.speechBuffer = [];
           hilog.info(DOMAIN, TAG, '录音已开始');
+          this.isRecording = true;
         }
       });
       // await this.calibrateNoiseFloor(50)
@@ -254,14 +202,6 @@ export class audioService {
 
   async stopRecording() {
     // 结束识别
-    if (this.asrEngine) {
-      try {
-        this.asrEngine.finish(this.sessionId);
-      } catch (err) {
-        hilog.error(DOMAIN, TAG, `结束识别失败: ${err.message}`);
-      }
-    }
-
     if (!this.isRecording) return;
     this.isRecording = false;
 
@@ -281,6 +221,7 @@ export class audioService {
         this.audioCapturer.stop((err: BusinessError) => {
           if (!err) {
             this.preBuffer = [];
+            this.speechBuffer = [];
             hilog.info(DOMAIN, TAG, '录音已停止');
           }
         });
@@ -336,6 +277,7 @@ export class audioService {
 
     // VAD 检测（RMS 计算是轻量操作，~480 个样本的循环，不会阻塞采集线程）
     const energy = this.computeRmsEnergy(copy);
+    // hilog.info(DOMAIN, TAG, `当前段声音强度：${energy}`)
     const isVoiceActive = energy > this.energyThreshold;
 
     // 噪声底校准模式：只收集能量样本，不进 VAD 状态机
@@ -354,6 +296,7 @@ export class audioService {
   // VAD 状态机
   // ============================================================
   private processVadFrame(frame: ArrayBuffer, isActive: boolean): void {
+    // hilog.info(DOMAIN, TAG, `进入有声处理`)
     switch (this.vadState) {
       case VadState.IDLE: {
         // 维护预缓冲（循环覆盖，保留最近 PRE_BUFFER_FRAMES 帧）
@@ -380,11 +323,22 @@ export class audioService {
 
       case VadState.SPEAKING: {
         // 结束标志让asr主导
-        if (this.asrSessionActive) {
-          this.onSpeechFrame(frame);
+        // ★ 累积到 speechBuffer（用于结束时取最后一帧）
+        this.speechBuffer.push(frame);
+
+        // ★ 每帧都发送给云端 ASR（isLastFrame=false）
+        this.onSpeechFrame(frame);
+
+        // ★ 恢复 silenceEndFrames 检测句尾（不再依赖 ASR onComplete）
+        if (!isActive) {
+          this.consecutiveSilentFrames++;
+          if (this.consecutiveSilentFrames >= this.silenceEndFrames) {
+            // 检测到静音尾巴，结束本段
+            this.finalizeSpeech();
+          }
         } else {
           // ★ session 已被 ASR 关闭（onComplete 触发），重置状态机
-          this.finalizeSpeech();
+          this.consecutiveSilentFrames = 0;
         }
         break;
       }
@@ -395,10 +349,18 @@ export class audioService {
   // 一段语音结束，合并 PCM 并触发回调
   // ============================================================
   private finalizeSpeech(): void {
-    // 触发回调（ASR 调用应在异步任务里执行，不阻塞采集线程）
-    void this.onSpeechEnd();
+    // ★ 取最后一帧，用 isLastFrame=true 发送，触发云端 ASR 结束识别
+    const lastFrame = this.speechBuffer.length > 0
+      ? this.speechBuffer[this.speechBuffer.length - 1]
+      : null;
+
+    if (lastFrame) {
+      this.onSpeechEnd(lastFrame);
+    }
+
     // 重置状态，回到 IDLE 等待下一句话
     this.vadState = VadState.IDLE;
+    this.speechBuffer = [];
     this.preBuffer = [];
     this.consecutiveActiveFrames = 0;
     this.consecutiveSilentFrames = 0;
@@ -458,26 +420,27 @@ export class audioService {
   // 回调钩子
   // ============================================================
 
-  /** 一段完整的话录完时触发（PCM buffer + 时长 ms） */
-  protected async onSpeechEnd() {
-    hilog.info(DOMAIN, TAG, `[VAD]检测到完整人声`)
+  /** 一段语音结束，发送最后一帧触发云端 ASR 出结果 */
+  protected onSpeechEnd(lastFrame: ArrayBuffer): void {
+    hilog.info(DOMAIN, TAG, `[VAD]检测到完整人声，发送结束帧`);
+    // ★ 发送最后一帧，isLastFrame=true 触发云端识别结束
+    this.sauc?.sendAudio(lastFrame, true);
   }
 
-  /** 检测到开始说话时触发（可用于 UI 提示） */
-  protected onSpeechStart(): void {
+  /** 检测到开始说话时触发 */
+  protected async onSpeechStart() {
     hilog.info(DOMAIN, TAG, '[VAD]检测到开始说话');
+    await this.sauc.startSession()
+    // ★ 把预缓冲帧发送给云端 ASR（避免切掉首字）
     for (const preFrame of this.preBuffer) {
-      if (this.asrSessionActive) {
-        this.asrEngine?.writeAudio(this.sessionId, new Uint8Array(preFrame));
-      }
+      this.sauc?.sendAudio(preFrame, false);
     }
     this.preBuffer = [];
   }
 
+  /** 每帧音频发送给云端 ASR */
   protected onSpeechFrame(frame: ArrayBuffer): void {
-    // hilog.info(DOMAIN, TAG, '[VAD]检测到开始说话');
-    if (this.asrSessionActive) {
-      this.asrEngine?.writeAudio(this.sessionId, new Uint8Array(frame));
-    }
+    // ★ 持续发送音频帧，isLastFrame=false
+    this.sauc?.sendAudio(frame, false);
   }
 }

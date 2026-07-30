@@ -18,13 +18,10 @@ import {
 const TAG: string = 'MainPage';
 const DOMAIN: number = 0xFF00;
 
-interface LMConfig {
-  vl_8b_url: string;
-  vl_8b_api_key: string;
-  vl_8b_model_name: string;
-  summarize_url: string;
-  summarize_api_key: string;
-  summarize_model_name: string;
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
 }
 
 @Entry
@@ -44,10 +41,11 @@ struct Index{
     }
   )
   @State AudioService: audioService = new audioService({
-    onSpeechDetected: () => {
-      TTSManager.stopImmediately();
-    }
+    onSpeechDetected: TTSManager.stopImmediately
   })
+  @State chatMessages: ChatMessage[] = [];
+
+  private chatScroller: Scroller = new Scroller();
 
   private context = getContext(this) as common.UIAbilityContext;
   private transmitting: boolean = true
@@ -170,6 +168,9 @@ struct Index{
           const timeFormat = `${elapsedSec.toFixed(1)} seconds`
           const curText = this.AudioService.getCurrentText()
           hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
+          if (curText != '') {
+            this.appendChatMsg(curText, 'user')
+          }
           this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
           await this.callMainModel(timeFormat)
@@ -240,6 +241,7 @@ struct Index{
       const payload = this.extractPayload(response.content)
       if (payload !== null && payload.length > 0) {
         this.replyMsg = payload
+        this.appendChatMsg(payload, 'assistant')
         TTSManager.speakChunk(1, payload, Date.now().toString())
       }
     } catch (e) {
@@ -282,6 +284,7 @@ struct Index{
             .width('100%').height(250)
             .renderFit(RenderFit.RESIZE_CONTAIN)
             .backgroundColor(Color.Black)
+            .borderRadius(15)
 
           // 右下角按钮
           Button('相机')
@@ -297,37 +300,59 @@ struct Index{
         }
 
         // 显示输入信息
-        Column() {
-          if (!this.AudioService.resultText) {
-            Text('输入文本')
-              .fontSize(12)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          } else {
-            Text(this.AudioService.resultText)
-              .fontSize(12)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          }
+        Row() {
+          SymbolGlyph($r('sys.symbol.mic'))
+            .fontSize(14)
+            .fontColor(this.AudioService.isRecording ? ['#FF3B30'] : ['#E4E7EB'])               // 红色麦克风
+            .margin({ left: 10, right: 6 })
+
+          Text(this.AudioService.resultText || '输入文本')
+            .fontSize(12)
+            .layoutWeight(1)                       // 占满剩余宽度
+            .textAlign(TextAlign.Center)           // 在剩余空间内居中
+            .margin({ right: 16 })                 // 补偿左侧图标宽度，让文本视觉居中
         }
         .width('100%')
         .height(30)
-        .backgroundColor(Color.White)
-        .border({ width: 1, color: Color.Gray })
+        .backgroundColor('#F5F5F5')
+        .borderRadius(12)
         .margin({ top: 10 })
 
         // 显示回复信息
         Column() {
-          Text(this.replyMsg)
-            .fontSize(12)
-            .textAlign(TextAlign.Center)
+          Scroll(this.chatScroller) {
+            Column() {
+              ForEach(this.chatMessages, (msg: ChatMessage, index: number) => {
+                Row() {
+                  if (msg.role === 'user') {
+                    Blank().layoutWeight(1)
+                  }
+                  // 气泡
+                  Text(msg.content)
+                    .fontSize(14)
+                    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                    .backgroundColor(msg.role === 'user' ? '#95EC69' : '#E4E7EB')          // 微信绿，用户和模型都用绿色
+                    .borderRadius(10)
+                    .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
+                    .textAlign(TextAlign.Start)
+                  if (msg.role === 'assistant') {
+                    Blank().layoutWeight(1)
+                  }
+                }
+                .width('100%')
+                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              }, (msg: ChatMessage, index: number) => `${index}_${msg.timestamp}`)
+            }
             .width('100%')
+          }
+          .width('100%')
+          .height(350)
+          .backgroundColor('#F5F5F5')
+          .borderRadius(12)
+          .margin({ top: 10 })
+          .align(Alignment.TopStart)
         }
         .width('100%')
-        .height(150)
-        .backgroundColor(Color.White)
-        .border({ width: 1, color: Color.Gray })
-        .margin({ top: 10 })
       }
       .translate({ y: -30 })
       .width('100%')
@@ -344,6 +369,7 @@ struct Index{
         .onClick(() => {
           if (this.taskStatus === 'none') {
             this.taskStatus = 'vision'
+            this.chatMessages = []
             this.startVisionBotService()
           } else {
             this.taskStatus = 'none'
@@ -352,5 +378,21 @@ struct Index{
           }
         })
     }
+  }
+
+  private appendChatMsg(msg: string, role: 'user' | 'assistant') {
+    this.chatMessages.push({
+      role: role,
+      content: msg,
+      timestamp: Date.now()
+    })
+    this.scrollChatToBottom()
+  }
+
+  private scrollChatToBottom() {
+    // 等 ForEach 渲染完再滚
+    setTimeout(() => {
+      this.chatScroller.scrollEdge(Edge.Bottom);
+    }, 50);
   }
 }
