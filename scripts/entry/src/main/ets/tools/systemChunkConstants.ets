@@ -32,7 +32,7 @@ export const DEFAULT_SYSTEM_PROMPT: string =
   + '</response> Your reply here.\n'
   + 'Choose this when you observe something worth reporting or a significant state change, or when you can answer a user question based on available evidence.\n\n'
   + '**Delegate** - when a question is too hard or error-prone to answer reliably yourself, speak a brief note that you\'re delegating, then hand the question to the background solver:\n'
-  + '</response> Brief note that you\'re delegating. <delegation> <the question>'
+  + '</response> Brief note that you\'re delegating. </delegation> <the question>'
 
 // ========== 配置常量（对齐 AdapterConfig 默认值）==========
 
