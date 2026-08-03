@@ -139,3 +139,19 @@ export const BATCH_COMPRESS_PROMPT_TEMPLATE: string =
   + '仅输出统一的叙述文本，不要输出其他内容。'
 
 export const EMPTY_CHUNK_SUMMARY_TEMPLATE: string = '在帧 {frame_range} 中未观察到明显的视觉变化。'
+
+// ========== Delegation 常量（对齐 JoyAI background_model.py）==========
+
+/** 对齐 BACKGROUND_DELEGATION_FOREGROUND_TEXT */
+export const DELEGATION_FOREGROUND_TEXT: string =
+  '</response> 这个问题需要调用后台模型，请稍等，你可以在此期间继续向我提问'
+
+/** 对齐 BACKGROUND_HANDOFF_MAX_CHARS */
+export const HANDOFF_MAX_CHARS: number = 3500
+
+/** 对齐 BACKGROUND_TIMEOUT_SECONDS */
+export const DELEGATION_TIMEOUT_SECONDS: number = 600.0
+
+/** 对齐 background OpenAI 调用参数 */
+export const DELEGATION_MAX_TOKENS: number = 4096
+export const DELEGATION_TEMPERATURE: number = 0.6
