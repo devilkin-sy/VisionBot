@@ -117,9 +117,6 @@ export class DelegationManager {
   // ----- 已完成的结果队列（FIFO 消费） -----
   private completedHandoffs: DelegationHandoff[] = []
 
-  // ----- 任务序列号 -----
-  private taskSequence: number = 0
-
   constructor(
     provider: OpenAICompatProvider,
     model: string
@@ -135,23 +132,21 @@ export class DelegationManager {
   /**
    * VL 模型返回后调用。解析 rawText 中是否含 </delegation>。
    * 如有 delegation：
-   *   - 返回 foregroundText（供主程序 TTS 播报）
    *   - fire-and-forget 启动异步 background task
+   *   - 返回 taskId（供主程序追踪）
    * 如无 delegation：
-   *   - 返回 null
+   *   - 返回 ''
    *
    * 对齐 JoyAI handle_foreground_response。
    */
-  handleResponse(rawText: string): string | null {
+  handleResponse(rawText: string): string {
     const delegation = this.parseDelegation(rawText)
     if (delegation === null) {
-      return null
+      return ''
     }
 
     // 启动异步 delegation task（fire-and-forget）
-    this.submitDelegationTask(delegation)
-
-    return delegation.foregroundText
+    return this.submitDelegationTask(delegation)
   }
 
   // ================================================================
@@ -284,10 +279,10 @@ export class DelegationManager {
   /**
    * 提交异步 delegation task（fire-and-forget）。
    * 对齐 JoyAI handle_foreground_response 中的 asyncio.create_task。
+   * 返回 taskId。
    */
-  private submitDelegationTask(delegation: DelegationRequest): void {
-    this.taskSequence++
-    const taskId = `delegation-${this.taskSequence}`
+  private submitDelegationTask(delegation: DelegationRequest): string {
+    const taskId = `delegation-${Date.now()}`
     const question = delegation.question
 
     const job = new DelegationJob()
@@ -316,6 +311,8 @@ export class DelegationManager {
 
     hilog.info(DOMAIN, TAG,
       `submitted delegation task ${taskId}, question="${truncateText(question, 100)}"`)
+
+    return taskId
   }
 
   /**
@@ -352,6 +349,7 @@ export class DelegationManager {
 
       const latencyMs = Date.now() - startTime
       const resultText = response.content || ''
+      hilog.info(DOMAIN, TAG, `获得delegation结果: ${resultText}`)
 
       if (!resultText) {
         hilog.warn(DOMAIN, TAG,
@@ -371,7 +369,7 @@ export class DelegationManager {
       const latencyMs = Date.now() - startTime
       hilog.error(DOMAIN, TAG,
         `delegation task ${taskId} failed after ${latencyMs}ms: ${e}`)
-      throw e as Error
+      throw new Error(`delegation task ${taskId} failed: ${e}`)
     }
   }
 }

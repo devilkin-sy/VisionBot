@@ -40,12 +40,22 @@ onFrameTick:
   const response = await vlProvider.chatRaw(...)              // 已有
 
   dataCenter.appendAssistantResponse(response.content, ...)   // 已有
-  const fg = delegationMgr.handleResponse(response.content)   // ★ 新增 2：紧跟其后
+  const taskId = delegationMgr.handleResponse(response.content) // ★ 新增 2：紧跟其后
 
   // TTS 播报（见下方 IO 说明）
 ```
 
 ## DelegationManager 的输入输出（主生命周期视角）
+
+### `handleResponse(rawText: string): string`
+
+**输入**：VL 模型的原始输出文本（同一个文本已传给 `dataCenter.appendAssistantResponse`）
+
+**输出**：
+- `''`：无 delegation，主程序走正常 TTS 播报流程
+- 非 `''`：有 delegation，返回值是 taskId（如 `"delegation-1"`）。主程序可用此 ID 追踪任务
+
+**副作用**：如有 delegation，内部 fire-and-forget 启动异步 background task。主程序不等待。
 
 ### `prepareForInference(): DelegationHandoff[]`
 
@@ -54,8 +64,8 @@ onFrameTick:
 **输出**：`DelegationHandoff[]`，FIFO 队列中所有已完成的结果。可能为空数组。
 
 ```TypeScript
-interface DelegationHandoff {
-  taskId: string      // 任务 ID
+class DelegationHandoff {
+  taskId: string      // 任务 ID（与 handleResponse 返回的 taskId 对应）
   question: string    // 委托的问题
   summary: string     // 压缩后的结果摘要（≤3500 字符）
 }
@@ -63,30 +73,16 @@ interface DelegationHandoff {
 
 **主程序用途**：直接消费，用于 UI 展示或其他处理。不回注 SystemChunk。
 
-### `handleResponse(rawText: string): string | null`
-
-**输入**：VL 模型的原始输出文本（同一个文本已传给 `dataCenter.appendAssistantResponse`）
-
-**输出**：
-- `null`：无 delegation，主程序走正常 TTS 播报流程
-- `string`：有 delegation，返回 foregroundText，主程序应播报此文本而非原始 VL 输出
-
-```TypeScript
-// foregroundText 固定为：
-// "</response> 这个问题需要调用后台模型，请稍等，你可以在此期间继续向我提问"
-```
-
-**副作用**：如有 delegation，内部 fire-and-forget 启动异步 background task。主程序不等待。
-
 ## TTS 播报逻辑
 
 ```TypeScript
-const fg = delegationMgr.handleResponse(response.content)
+const taskId = delegationMgr.handleResponse(response.content)
 
-if (fg !== null) {
-  // 有 delegation：播报 foregroundText 中的 payload
-  // foregroundText 格式为 "</response> 请稍等..."，需提取 </response> 后的部分
-  const payload = extractPayload(fg)
+if (taskId !== '') {
+  // 有 delegation：播报固定前台提示文本
+  // foregroundText = "</response> 这个问题需要调用后台模型，请稍等..."
+  // 需提取 </response> 后的部分
+  const payload = extractPayload(DELEGATION_FOREGROUND_TEXT)
   if (payload) TTSManager.speakChunk(1, payload, id)
 } else {
   // 无 delegation：正常提取 payload 播报
