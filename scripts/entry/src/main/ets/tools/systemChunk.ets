@@ -32,7 +32,7 @@ import {
   DETAILED_SUMMARY_PROMPT_TEMPLATE,
   BATCH_COMPRESS_PROMPT_TEMPLATE,
   EMPTY_CHUNK_SUMMARY_TEMPLATE
-} from './systemChunkConstants'
+} from './visionbotConstants'
 
 const TAG: string = 'systemChunk';
 const DOMAIN: number = 0xFF00;

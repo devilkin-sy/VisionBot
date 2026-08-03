@@ -13,7 +13,7 @@ import { SystemChunk } from '../tools/systemChunk'
 import {
   MAIN_MAX_TOKENS, MAIN_TEMPERATURE, MAIN_TOP_P, MAIN_TOP_K,
   MAIN_REPETITION_PENALTY, MAIN_PRESENCE_PENALTY
-} from '../tools/systemChunkConstants'
+} from '../tools/visionbotConstants'
 
 const TAG: string = 'MainPage';
 const DOMAIN: number = 0xFF00;
