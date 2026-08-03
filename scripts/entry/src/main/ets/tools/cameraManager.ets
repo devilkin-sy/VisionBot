@@ -29,6 +29,11 @@ export interface imgPack {
   time: number
 }
 
+export interface resolution {
+  width: number,
+  height: number
+}
+
 @Observed
 export class cameraServiceManager {
   surfaceId: string = '';
@@ -46,6 +51,7 @@ export class cameraServiceManager {
   private session: camera.PhotoSession | undefined = undefined;
   private cameraGetter: ICameraGetter
   private base64Helper = new util.Base64Helper()
+  private targetResolution: resolution = { width: 640, height: 480}
 
   constructor(stateGetter: ICameraGetter) {
     this.cameraGetter = stateGetter;
@@ -98,10 +104,10 @@ export class cameraServiceManager {
       hilog.info(DOMAIN, TAG, `该相机支持的分辨率: ${supportResolution}`);
       // 相机默认分辨率为480*480
       let targetPreviewProfile = outputCapability.previewProfiles.find((profile) => {
-        return profile.size.height === 460 && profile.size.width === 640;
+        return profile.size.height === this.targetResolution.height && profile.size.width === this.targetResolution.width;
       }) || outputCapability.previewProfiles[0];
       let targetPhotoProfile = outputCapability.photoProfiles.find((profile) => {
-        return profile.size.height === 480 && profile.size.width === 640;
+        return profile.size.height === this.targetResolution.height && profile.size.width === this.targetResolution.width;
       }) || outputCapability.photoProfiles[0];
       hilog.info(DOMAIN, TAG, `选择预览分辨率: ${targetPreviewProfile.size.width}x${targetPreviewProfile.size.height}, format: ${targetPreviewProfile.format}`)
       hilog.info(DOMAIN, TAG, `选择拍照分辨率: ${targetPhotoProfile.size.width}x${targetPhotoProfile.size.height}, format: ${targetPreviewProfile.format}`)
@@ -176,8 +182,8 @@ export class cameraServiceManager {
           imageSource.createPixelMap({
             desiredPixelFormat: image.PixelMapFormat.BGRA_8888,
             desiredSize: {
-              width: 640,
-              height: 480
+              width: this.targetResolution.width,
+              height: this.targetResolution.height
             },
             rotate: 0
           }).then(async (pm) => {

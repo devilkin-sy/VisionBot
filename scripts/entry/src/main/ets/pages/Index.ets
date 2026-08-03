@@ -70,6 +70,11 @@ struct Index{
   )
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
 
+  private count: number = 0
+  private preprocessTime: number[] = []
+  private apiTime: number[] = []
+  private storageTime: number[] = []
+
   // 函数定义
   async aboutToAppear() {
     await this.initPermissions()
@@ -85,7 +90,7 @@ struct Index{
     this.AudioService.releaseAudioService()
   }
 
-  onPageShow(): void {
+  async onPageShow() {
     this.CameraServiceManager.cameraPreview()
     if (this.taskStatus === 'vision') {
       this.CameraServiceManager.videoStream(1000)
@@ -132,13 +137,13 @@ struct Index{
     this.AudioService.startRecording()
   }
 
-  private async stopVisionBotService() {
+  private stopVisionBotService() {
+    this.AudioService.stopRecording()
     this.CameraServiceManager.clearVideoStream()
     this.clearServiceLoop()
-    await this.AudioService.stopRecording()
   }
 
-  private async setServiceLoop(loopTime: number = 1000) {
+  private setServiceLoop(loopTime: number = 1000) {
     if (!this.dataCenter) {
       hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
       return
@@ -173,7 +178,7 @@ struct Index{
           }
           this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
-          await this.callMainModel(timeFormat)
+          await this.callMainModel(timeFormat, loopStart)
         }
       } catch (e) {
         hilog.error(DOMAIN, TAG, `循环异常: ${e}`)
@@ -199,7 +204,7 @@ struct Index{
     }
   }
 
-  private async callMainModel(timeFormat: string) {
+  private async callMainModel(timeFormat: string, startTime: number) {
     if (!this.dataCenter) {
       hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
       return
@@ -207,6 +212,11 @@ struct Index{
     if (!this.dataCenter.hasCurrentQuery()) {
       this.dataCenter.appendAssistantResponse('</silence>', timeFormat)
       return
+    }
+    if (this.count >= 250) {
+      return
+    } else {
+      this.count += 1
     }
     await this.dataCenter.prepareForInference()
     const messages = this.dataCenter.buildMessages()
@@ -228,17 +238,21 @@ struct Index{
 
     // request
     try {
+      const preModel = Date.now()
       const response = await this.vlProvider.chatRaw(
         messages, this.vlModel, options, extraBody
       )
+      const afterModel = Date.now()
 
-      hilog.info(DOMAIN, TAG, `获得模型回复：${response.content}`)
+      hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 获得模型回复：${response.content}`)
 
       // 9. 写回数据中心
       this.dataCenter.appendAssistantResponse(response.content, timeFormat)
 
       // 10. 提取播报文本 -> TTS
       const payload = this.extractPayload(response.content)
+      const finalRes = Date.now()
+      hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 预处理时间：${(preModel-startTime)/1000}s, 调用模型时间：${(afterModel-preModel)/1000}s, 后处理时间： ${(finalRes-afterModel)/1000}s`)
       if (payload !== null && payload.length > 0) {
         this.replyMsg = payload
         this.appendChatMsg(payload, 'assistant')
