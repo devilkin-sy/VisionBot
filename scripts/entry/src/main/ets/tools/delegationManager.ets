@@ -371,7 +371,7 @@ export class DelegationManager {
       const latencyMs = Date.now() - startTime
       hilog.error(DOMAIN, TAG,
         `delegation task ${taskId} failed after ${latencyMs}ms: ${e}`)
-      throw e
+      throw e as Error
     }
   }
 }

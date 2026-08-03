@@ -22,6 +22,8 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  delegation: string;
+  delegationDone: boolean
 }
 
 @Entry
@@ -174,7 +176,7 @@ struct Index{
           const curText = this.AudioService.getCurrentText()
           hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
           if (curText != '') {
-            this.appendChatMsg(curText, 'user')
+            this.appendChatMsg(curText, 'user', '')
           }
           this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
@@ -255,7 +257,7 @@ struct Index{
       hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 预处理时间：${(preModel-startTime)/1000}s, 调用模型时间：${(afterModel-preModel)/1000}s, 后处理时间： ${(finalRes-afterModel)/1000}s`)
       if (payload !== null && payload.length > 0) {
         this.replyMsg = payload
-        this.appendChatMsg(payload, 'assistant')
+        this.appendChatMsg(payload, 'assistant', '1')
         TTSManager.speakChunk(1, payload, Date.now().toString())
       }
     } catch (e) {
@@ -269,6 +271,11 @@ struct Index{
     // 或暴露为 SystemChunk 的静态方法供主程序调用
     const match = rawText.match(/<\/response>\s*([\s\S]*?)(?:<\/delegation>|$)/)
     return match ? match[1].trim() : null
+  }
+
+  private hasDelegation(rawText: string): boolean {
+    if (rawText.includes('</delegation>')) return true
+    return false
   }
 
   build() {
@@ -345,10 +352,43 @@ struct Index{
                   Text(msg.content)
                     .fontSize(14)
                     .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                    .backgroundColor(msg.role === 'user' ? '#95EC69' : '#E4E7EB')          // 微信绿，用户和模型都用绿色
+                    .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
                     .borderRadius(10)
                     .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
                     .textAlign(TextAlign.Start)
+
+                  // ★ delegation 状态指示器（只在 assistant 且有 delegation 时显示）
+                  if (msg.role === 'assistant' && msg.delegation.length > 0) {
+                    Row({ space: 6 }) {
+                      if (!msg.delegationDone) {
+                        // 未完成：LoadingProgress
+                        LoadingProgress()
+                          .width(16)
+                          .height(16)
+                          .color('#FF9800')
+                      } else {
+                        // 已完成：绿色圆 + 白色对勾
+                        Stack() {
+                          Circle({ width: 16, height: 16 })
+                            .fill('#4CAF50')
+                          Text('✓')
+                            .fontSize(12)
+                            .fontColor(Color.White)
+                            .textAlign(TextAlign.Center)
+                            .width(16)
+                            .height(16)
+                            .textAlign(TextAlign.Center)
+                        }
+                        .width(16)
+                        .height(16)
+                        .alignContent(Alignment.Center)
+                      }
+                    }
+                    .padding({ left: 4, top: 4 })
+                  }
+                  // .constraintSize({ maxWidth: '80%' })
+                  // .alignItems(HorizontalAlign.Start)
+
                   if (msg.role === 'assistant') {
                     Blank().layoutWeight(1)
                   }
@@ -394,11 +434,13 @@ struct Index{
     }
   }
 
-  private appendChatMsg(msg: string, role: 'user' | 'assistant') {
+  private appendChatMsg(msg: string, role: 'user' | 'assistant', delegationID: string) {
     this.chatMessages.push({
       role: role,
       content: msg,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      delegation: delegationID,
+      delegationDone: delegationID=='' ? true: false
     })
     this.scrollChatToBottom()
   }
