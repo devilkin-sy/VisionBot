@@ -2,6 +2,8 @@ import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
 import common from '@ohos.app.ability.common';
 import hilog from '@ohos.hilog';
 import camera from '@ohos.multimedia.camera';
+import { Markdown, MarkdownController } from '@luvi/lv-markdown-in'
+
 
 import { AudioDeviceManager } from '../tools/audioDeviceManager'
 import { TTSManager } from '../tools/ttsManager'
@@ -15,6 +17,8 @@ import {
   MAIN_REPETITION_PENALTY, MAIN_PRESENCE_PENALTY
 } from '../tools/visionbotConstants'
 import { DelegationManager, DelegationHandoff } from '../tools/delegationManager'
+import { AgentProvider } from '../tools/agentProvider'
+
 import { tag } from '@kit.ConnectivityKit';
 
 const TAG: string = 'MainPage';
@@ -76,6 +80,8 @@ struct Index{
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
 
   private count: number = 0
+  // markdown渲染工具
+  private markdownController: MarkdownController = new MarkdownController()
 
   // 函数定义
   async aboutToAppear() {
@@ -83,14 +89,19 @@ struct Index{
     this.cameraManager = await this.CameraServiceManager.initCamera()
     TTSManager.initTtsEngine()
     this.AudioService.initAudioService()
+    this.markdownController
+      .setTextSize(14)
+      .setTextLineHeight(16)
+      .setTitleSize([26, 24, 22, 20, 18, 16])
+      .setTitleLineHeight([26, 24, 22, 20, 18, 16])
   }
 
   async aboutToDisappear() {
-    TTSManager.stopImmediately()
-    await this.CameraServiceManager.releaseCamera();
-    TTSManager.clearTTS()
-    this.AudioService.releaseAudioService()
-  }
+  TTSManager.stopImmediately()
+  await this.CameraServiceManager.releaseCamera();
+  TTSManager.clearTTS()
+  this.AudioService.releaseAudioService()
+}
 
   async onPageShow() {
     this.CameraServiceManager.cameraPreview()
@@ -134,8 +145,11 @@ struct Index{
       'Qwen3-VL-4B-Instruct'                              // longTermModel：长期压缩用
     )
     this.delegationMgr =  new DelegationManager(
-      new OpenAICompatProvider('179fba84-4d2a-481a-b7d1-74bc10666fbe', 'https://ark.cn-beijing.volces.com/api/v3'),
-      'ep-20260316171453-gbgwr'
+      new AgentProvider(
+          'VxCgNvLTE.ChBUT3B1c21FbDRON0NGWmczEP27-eoHGAEqEJOZkHQ6EERhpZ2MKZYTigk.Er9iROU2gTfhRdBcUCE4QS-ESAkpo8j6dsfZ2d9OfMv_vL4ZOwD_6owoKib-KNJ6sk8Q1lFtEy5Ueh2XqnecmAeZ',
+          '7668513391576745518'
+        ),
+      'backend-model'
     )
     this.startTime = Date.now()
     this.CameraServiceManager.videoStream(1000)
@@ -356,13 +370,22 @@ struct Index{
                     Blank().layoutWeight(1)
                   }
                   // 气泡
-                  Text(msg.content)
-                    .fontSize(14)
-                    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                    .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
-                    .borderRadius(10)
-                    .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
-                    .textAlign(TextAlign.Start)
+                  if (msg.delegation != '' && msg.delegationDone == true && !msg.content.includes('(已更新)')) {
+                    Markdown({ controller: this.markdownController, text: msg.content })
+                      .width('100%')
+                      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                      .borderRadius(10)
+                      .backgroundColor('#FFE0B2')
+                      .constraintSize({ maxWidth: '90%' }) // 限制气泡最大宽度，避免顶满
+                  } else {
+                    Text(msg.content)
+                      .fontSize(14)
+                      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                      .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
+                      .borderRadius(10)
+                      .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
+                      .textAlign(TextAlign.Start)
+                  }
 
                   // ★ delegation 状态指示器（只在 assistant 且有 delegation 时显示）
                   if (msg.role === 'assistant' && msg.delegation.length > 0) {
