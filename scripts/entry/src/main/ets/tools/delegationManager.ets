@@ -350,6 +350,7 @@ export class DelegationManager {
 
       const latencyMs = Date.now() - startTime
       const resultText = response.content || ''
+      hilog.info(DOMAIN, TAG, `获得delegation结果: ${resultText}`)
 
       if (!resultText) {
         hilog.warn(DOMAIN, TAG,

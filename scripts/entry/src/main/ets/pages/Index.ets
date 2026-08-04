@@ -14,6 +14,8 @@ import {
   MAIN_MAX_TOKENS, MAIN_TEMPERATURE, MAIN_TOP_P, MAIN_TOP_K,
   MAIN_REPETITION_PENALTY, MAIN_PRESENCE_PENALTY
 } from '../tools/visionbotConstants'
+import { DelegationManager, DelegationHandoff } from '../tools/delegationManager'
+import { tag } from '@kit.ConnectivityKit';
 
 const TAG: string = 'MainPage';
 const DOMAIN: number = 0xFF00;
@@ -22,6 +24,8 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  delegation: string;
+  delegationDone: boolean
 }
 
 @Entry
@@ -60,6 +64,7 @@ struct Index{
   })
   @Provide cameraManager: camera.CameraManager | null = null;
   private dataCenter: SystemChunk | null = null
+  private delegationMgr: DelegationManager | null = null
   private onCameraChanged() {
     hilog.info(DOMAIN, TAG, `当前选择摄像头：${this.selectedCamera}`)
     this.CameraServiceManager.cameraPreview(this.selectedCamera)
@@ -69,6 +74,8 @@ struct Index{
     'https://u740374-90fc-3ce04d45.westb.seetacloud.com:8443/v1'
   )
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
+
+  private count: number = 0
 
   // 函数定义
   async aboutToAppear() {
@@ -85,7 +92,7 @@ struct Index{
     this.AudioService.releaseAudioService()
   }
 
-  onPageShow(): void {
+  async onPageShow() {
     this.CameraServiceManager.cameraPreview()
     if (this.taskStatus === 'vision') {
       this.CameraServiceManager.videoStream(1000)
@@ -126,19 +133,23 @@ struct Index{
       'Qwen3-VL-4B-Instruct',                             // summaryModel：中期摘要用
       'Qwen3-VL-4B-Instruct'                              // longTermModel：长期压缩用
     )
+    this.delegationMgr =  new DelegationManager(
+      new OpenAICompatProvider('179fba84-4d2a-481a-b7d1-74bc10666fbe', 'https://ark.cn-beijing.volces.com/api/v3'),
+      'ep-20260316171453-gbgwr'
+    )
     this.startTime = Date.now()
     this.CameraServiceManager.videoStream(1000)
     this.setServiceLoop(1000)
     this.AudioService.startRecording()
   }
 
-  private async stopVisionBotService() {
+  private stopVisionBotService() {
+    this.AudioService.stopRecording()
     this.CameraServiceManager.clearVideoStream()
     this.clearServiceLoop()
-    await this.AudioService.stopRecording()
   }
 
-  private async setServiceLoop(loopTime: number = 1000) {
+  private setServiceLoop(loopTime: number = 1000) {
     if (!this.dataCenter) {
       hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
       return
@@ -155,7 +166,7 @@ struct Index{
 
       // ★ 记录本次循环开始时间
       const loopStart = Date.now()
-      hilog.info(DOMAIN, TAG, `循环开始: ${new Date(loopStart).toISOString()}`)
+      // hilog.info(DOMAIN, TAG, `循环开始: ${new Date(loopStart).toISOString()}`)
 
       try {
         if (this.transmitting) {
@@ -167,13 +178,13 @@ struct Index{
           const elapsedSec = (curImgPack.time - this.startTime) / 1000
           const timeFormat = `${elapsedSec.toFixed(1)} seconds`
           const curText = this.AudioService.getCurrentText()
-          hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
+          // hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
           if (curText != '') {
-            this.appendChatMsg(curText, 'user')
+            this.appendChatMsg(curText, 'user', '', false)
           }
           this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
-          await this.callMainModel(timeFormat)
+          await this.callMainModel(timeFormat, loopStart)
         }
       } catch (e) {
         hilog.error(DOMAIN, TAG, `循环异常: ${e}`)
@@ -192,6 +203,7 @@ struct Index{
   }
 
   private clearServiceLoop() {
+    this.count = 0
     if (this.serviceLoopId != -1) {
       this.AudioService.clearText()
       clearInterval(this.serviceLoopId)
@@ -199,18 +211,28 @@ struct Index{
     }
   }
 
-  private async callMainModel(timeFormat: string) {
-    if (!this.dataCenter) {
-      hilog.error(DOMAIN, TAG, 'dataCenter未初始化')
+  private async callMainModel(timeFormat: string, startTime: number) {
+    if (!this.dataCenter || !this.delegationMgr) {
+      hilog.error(DOMAIN, TAG, '系统未初始化')
       return
     }
     if (!this.dataCenter.hasCurrentQuery()) {
       this.dataCenter.appendAssistantResponse('</silence>', timeFormat)
       return
     }
+    // 计数
+    if (this.count >= 250) { return } else { this.count += 1 }
+
     await this.dataCenter.prepareForInference()
+    const handoffs = this.delegationMgr.prepareForInference()
+    // 处理delegation内容
+    for (const handoffRes of handoffs) {
+      this.onDelegationComplete(handoffRes.taskId)
+      this.appendChatMsg(handoffRes.summary, 'assistant', handoffRes.taskId, false)
+    }
+
     const messages = this.dataCenter.buildMessages()
-    hilog.info(DOMAIN, TAG, `获取模型输入成功: ${messages[messages.length-1].content}`)
+    // hilog.info(DOMAIN, TAG, `获取模型输入成功: ${messages[messages.length-1].content}`)
 
     // 构建api输入
     const options: Record<string, string | number> = {
@@ -228,20 +250,26 @@ struct Index{
 
     // request
     try {
+      const preModel = Date.now()
       const response = await this.vlProvider.chatRaw(
         messages, this.vlModel, options, extraBody
       )
+      const afterModel = Date.now()
 
-      hilog.info(DOMAIN, TAG, `获得模型回复：${response.content}`)
+      hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 获得模型回复：${response.content}`)
 
       // 9. 写回数据中心
       this.dataCenter.appendAssistantResponse(response.content, timeFormat)
+      const taskId = this.delegationMgr.handleResponse(response.content)
 
       // 10. 提取播报文本 -> TTS
       const payload = this.extractPayload(response.content)
+      const finalRes = Date.now()
+      hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 预处理时间：${(preModel-startTime)/1000}s, 调用模型时间：${(afterModel-preModel)/1000}s, 后处理时间： ${(finalRes-afterModel)/1000}s`)
       if (payload !== null && payload.length > 0) {
+        // 处理当前msg
         this.replyMsg = payload
-        this.appendChatMsg(payload, 'assistant')
+        this.appendChatMsg(payload, 'assistant', taskId, taskId!='')
         TTSManager.speakChunk(1, payload, Date.now().toString())
       }
     } catch (e) {
@@ -331,17 +359,50 @@ struct Index{
                   Text(msg.content)
                     .fontSize(14)
                     .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                    .backgroundColor(msg.role === 'user' ? '#95EC69' : '#E4E7EB')          // 微信绿，用户和模型都用绿色
+                    .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
                     .borderRadius(10)
                     .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
                     .textAlign(TextAlign.Start)
+
+                  // ★ delegation 状态指示器（只在 assistant 且有 delegation 时显示）
+                  if (msg.role === 'assistant' && msg.delegation.length > 0) {
+                    Row({ space: 6 }) {
+                      if (!msg.delegationDone) {
+                        // 未完成：LoadingProgress
+                        LoadingProgress()
+                          .width(16)
+                          .height(16)
+                          .color('#FF9800')
+                      } else {
+                        // 已完成：绿色圆 + 白色对勾
+                        Stack() {
+                          Circle({ width: 16, height: 16 })
+                            .fill('#4CAF50')
+                          Text('✓')
+                            .fontSize(12)
+                            .fontColor(Color.White)
+                            .textAlign(TextAlign.Center)
+                            .width(16)
+                            .height(16)
+                            .textAlign(TextAlign.Center)
+                        }
+                        .width(16)
+                        .height(16)
+                        .alignContent(Alignment.Center)
+                      }
+                    }
+                    .padding({ left: 4, top: 4 })
+                  }
+                  // .constraintSize({ maxWidth: '80%' })
+                  // .alignItems(HorizontalAlign.Start)
+
                   if (msg.role === 'assistant') {
                     Blank().layoutWeight(1)
                   }
                 }
                 .width('100%')
                 .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              }, (msg: ChatMessage, index: number) => `${index}_${msg.timestamp}`)
+              }, (msg: ChatMessage, index: number) => `${index}_${msg.timestamp}_${msg.delegationDone}`)
             }
             .width('100%')
           }
@@ -380,11 +441,37 @@ struct Index{
     }
   }
 
-  private appendChatMsg(msg: string, role: 'user' | 'assistant') {
+  private onDelegationComplete(taskId: string): void {
+    // ★ 按 taskId 查找对应的消息
+    const idx = this.chatMessages.findIndex((m: ChatMessage) => m.delegation === taskId)
+    if (idx === -1) {
+      hilog.warn(DOMAIN, TAG, `[Delegation] taskId ${taskId} not found in chatMessages`)
+      return
+    }
+
+    // ArkTS @State 数组项属性变更不触发刷新，必须整体替换
+    const oldMsg = this.chatMessages[idx]
+    const newMsg: ChatMessage = {
+      role: oldMsg.role,
+      content: '(已更新)' + oldMsg.content,
+      timestamp: oldMsg.timestamp,
+      delegation: oldMsg.delegation,
+      delegationDone: true,
+    }
+
+    // ★ 用 slice + 赋值整体替换数组引用，确保触发 @State 刷新
+    const newArr: ChatMessage[] = this.chatMessages.slice()
+    newArr[idx] = newMsg
+    this.chatMessages = newArr   // 整体赋值新数组
+  }
+
+  private appendChatMsg(msg: string, role: 'user' | 'assistant', delegationID: string, needWait: boolean) {
     this.chatMessages.push({
       role: role,
       content: msg,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      delegation: delegationID,
+      delegationDone: needWait ? (delegationID=='') ? true : false : true
     })
     this.scrollChatToBottom()
   }

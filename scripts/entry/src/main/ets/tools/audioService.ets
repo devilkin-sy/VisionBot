@@ -10,11 +10,11 @@ const TAG: string = 'AudioService';
 const DOMAIN: number = 0xFF00;
 
 // VAD 参数
-const ENERGY_THRESHOLD: number = 1000;        // RMS 能量阈值（16bit PCM，按设备实测调整）
+const ENERGY_THRESHOLD: number = 800;        // RMS 能量阈值（16bit PCM，按设备实测调整）
 const WARMUP_FRAMES: number = 25;             // 25 帧 ≈ 500ms
 
 const SPEECH_START_FRAMES: number = 5;       // 连续 N 帧超阈值 → 开始说话（~60ms）
-const SILENCE_END_FRAMES: number = 20;       // 连续 M 帧低于阈值 → 说完话（~300ms 尾静音）
+const SILENCE_END_FRAMES: number = 30;       // 连续 M 帧低于阈值 → 说完话（~300ms 尾静音）
 const PRE_BUFFER_FRAMES: number = 5;         // 预缓冲帧数（保留说话前的音频，避免切掉首字）
 enum VadState {
   IDLE,           // 等待声音
@@ -200,7 +200,7 @@ export class audioService {
     }
   }
 
-  async stopRecording() {
+  stopRecording() {
     // 结束识别
     if (!this.isRecording) return;
     this.isRecording = false;
