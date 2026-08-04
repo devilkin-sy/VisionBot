@@ -1,5 +1,6 @@
 import hilog from '@ohos.hilog';
-import { OpenAICompatProvider } from './OpenAICompatProvider'
+// import { OpenAICompatProvider } from './OpenAICompatProvider'
+import { AgentProvider } from './agentProvider'
 import { OpenAIMessage, ContentPart, LLMResponse } from '../openaiFeature/ProtocolTypes'
 import {
   DELEGATION_FOREGROUND_TEXT,
@@ -108,7 +109,7 @@ function stripStructuredBlocks(text: string): string {
 
 export class DelegationManager {
   // ----- delegation provider（独立于 SystemChunk 的 summary provider） -----
-  private provider: OpenAICompatProvider
+  private provider: AgentProvider
   private model: string
 
   // ----- 异步 delegation 任务追踪（多并发） -----
@@ -118,8 +119,8 @@ export class DelegationManager {
   private completedHandoffs: DelegationHandoff[] = []
 
   constructor(
-    provider: OpenAICompatProvider,
-    model: string
+    provider: AgentProvider,
+    model: string = ''
   ) {
     this.provider = provider
     this.model = model
