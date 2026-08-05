@@ -243,6 +243,7 @@ struct Index{
     for (const handoffRes of handoffs) {
       this.onDelegationComplete(handoffRes.taskId)
       this.appendChatMsg(handoffRes.summary, 'assistant', handoffRes.taskId, false)
+      TTSManager.speakChunk(0, handoffRes.summary, Date.now().toString())
     }
 
     const messages = this.dataCenter.buildMessages()
@@ -362,79 +363,94 @@ struct Index{
 
         // 显示回复信息
         Column() {
-          Scroll(this.chatScroller) {
-            Column() {
-              ForEach(this.chatMessages, (msg: ChatMessage, index: number) => {
-                Row() {
-                  if (msg.role === 'user') {
-                    Blank().layoutWeight(1)
-                  }
-                  // 气泡
-                  if (msg.delegation != '' && msg.delegationDone == true && !msg.content.includes('(已更新)')) {
-                    Markdown({ controller: this.markdownController, text: msg.content })
-                      .width('100%')
-                      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                      .borderRadius(10)
-                      .backgroundColor('#FFE0B2')
-                      .constraintSize({ maxWidth: '90%' }) // 限制气泡最大宽度，避免顶满
-                  } else {
-                    Text(msg.content)
-                      .fontSize(14)
-                      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                      .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
-                      .borderRadius(10)
-                      .constraintSize({ maxWidth: '80%' }) // 限制气泡最大宽度，避免顶满
-                      .textAlign(TextAlign.Start)
-                  }
+          Stack({ alignContent: Alignment.BottomEnd }) {
+            Scroll(this.chatScroller) {
+              Column() {
+                ForEach(this.chatMessages, (msg: ChatMessage, index: number) => {
+                  Row() {
+                    if (msg.role === 'user') {
+                      Blank().layoutWeight(1)
+                    }
+                    // 气泡
+                    if (msg.delegation != '' && msg.delegationDone == true && !msg.content.includes('(已更新)')) {
+                      Markdown({ controller: this.markdownController, text: msg.content })
+                        .width('100%')
+                        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                        .borderRadius(10)
+                        .backgroundColor('#FFE0B2')
+                        .constraintSize({ maxWidth: '90%' })
+                    } else {
+                      Text(msg.content)
+                        .fontSize(14)
+                        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                        .backgroundColor(msg.role === 'user' ? '#95EC69' : (msg.delegation != '' ? '#FFE0B2' : '#E4E7EB'))
+                        .borderRadius(10)
+                        .constraintSize({ maxWidth: '80%' })
+                        .textAlign(TextAlign.Start)
+                    }
 
-                  // ★ delegation 状态指示器（只在 assistant 且有 delegation 时显示）
-                  if (msg.role === 'assistant' && msg.delegation.length > 0) {
-                    Row({ space: 6 }) {
-                      if (!msg.delegationDone) {
-                        // 未完成：LoadingProgress
-                        LoadingProgress()
-                          .width(16)
-                          .height(16)
-                          .color('#FF9800')
-                      } else {
-                        // 已完成：绿色圆 + 白色对勾
-                        Stack() {
-                          Circle({ width: 16, height: 16 })
-                            .fill('#4CAF50')
-                          Text('✓')
-                            .fontSize(12)
-                            .fontColor(Color.White)
-                            .textAlign(TextAlign.Center)
+                    // ★ delegation 状态指示器（只在 assistant 且有 delegation 时显示）
+                    if (msg.role === 'assistant' && msg.delegation.length > 0) {
+                      Row({ space: 6 }) {
+                        if (!msg.delegationDone) {
+                          LoadingProgress()
                             .width(16)
                             .height(16)
-                            .textAlign(TextAlign.Center)
+                            .color('#FF9800')
+                        } else {
+                          Stack() {
+                            Circle({ width: 16, height: 16 })
+                              .fill('#4CAF50')
+                            Text('✓')
+                              .fontSize(12)
+                              .fontColor(Color.White)
+                              .textAlign(TextAlign.Center)
+                              .width(16)
+                              .height(16)
+                              .textAlign(TextAlign.Center)
+                          }
+                          .width(16)
+                          .height(16)
+                          .alignContent(Alignment.Center)
                         }
-                        .width(16)
-                        .height(16)
-                        .alignContent(Alignment.Center)
                       }
+                      .padding({ left: 4, top: 4 })
                     }
-                    .padding({ left: 4, top: 4 })
-                  }
-                  // .constraintSize({ maxWidth: '80%' })
-                  // .alignItems(HorizontalAlign.Start)
 
-                  if (msg.role === 'assistant') {
-                    Blank().layoutWeight(1)
+                    if (msg.role === 'assistant') {
+                      Blank().layoutWeight(1)
+                    }
                   }
-                }
-                .width('100%')
-                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              }, (msg: ChatMessage, index: number) => `${index}_${msg.timestamp}_${msg.delegationDone}`)
+                  .width('100%')
+                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                }, (msg: ChatMessage, index: number) => `${index}_${msg.timestamp}_${msg.delegationDone}`)
+              }
+              .width('100%')
             }
             .width('100%')
+            .height(350)
+            .backgroundColor('#F5F5F5')
+            .borderRadius(12)
+            .margin({ top: 10 })
+            .align(Alignment.TopStart)
+
+            // ★ 固定停止 TTS 按钮（不随滚动）
+            Button() {
+              Text('■')
+                .fontSize(14)
+                .fontColor(Color.White)
+            }
+            .width(30)
+            .height(30)
+            .borderRadius(15)
+            .backgroundColor('#FF3B30')
+            .margin({ bottom: 14, right: 14 })
+            .shadow({ radius: 8, color: 'rgba(0,0,0,0.3)', offsetX: 0, offsetY: 2 })
+            .onClick(() => {
+              TTSManager.stopImmediately()
+            })
           }
           .width('100%')
-          .height(350)
-          .backgroundColor('#F5F5F5')
-          .borderRadius(12)
-          .margin({ top: 10 })
-          .align(Alignment.TopStart)
         }
         .width('100%')
       }
