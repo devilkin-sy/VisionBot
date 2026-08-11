@@ -10,7 +10,9 @@ import { TTSManager } from '../tools/ttsManager'
 import { cameraServiceManager } from '../tools/cameraManager'
 import { audioService } from '../tools/audioService'
 import MultiCameraPage from './MultiCameraPage'
+import ModelManager from './ModelManager'
 import { OpenAICompatProvider } from '../tools/OpenAICompatProvider'
+import { LocalVlmProvider } from '../tools/LocalVlmProvider'
 import { SystemChunk } from '../tools/systemChunk'
 import {
   MAIN_MAX_TOKENS, MAIN_TEMPERATURE, MAIN_TOP_P, MAIN_TOP_K,
@@ -79,9 +81,20 @@ struct Index{
   )
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
 
+  // 端侧 VLM Provider（MiniCPM-V-4.6 1.2B）
+  private localVlmProvider: LocalVlmProvider | null = null
+  // 是否使用端侧模型（true=端侧 MiniCPM-V，false=在线 vLLM）
+  private useLocalVlm: boolean = true
+
   private count: number = 0
   // markdown渲染工具
   private markdownController: MarkdownController = new MarkdownController()
+  // 模型管理弹窗
+  private modelManagerController: CustomDialogController = new CustomDialogController({
+    builder: ModelManager(),
+    autoCancel: true,
+    customStyle: true
+  })
 
   // 函数定义
   async aboutToAppear() {
@@ -135,7 +148,7 @@ struct Index{
     });
   }
 
-  private startVisionBotService() {
+  private async startVisionBotService() {
     this.dataCenter = new SystemChunk(
       new OpenAICompatProvider(
         'EMPTY',
@@ -151,6 +164,20 @@ struct Index{
         ),
       'backend-model'
     )
+
+    // 初始化端侧 VLM
+    if (this.useLocalVlm) {
+      try {
+        hilog.info(DOMAIN, TAG, '正在初始化端侧 VLM...')
+        this.localVlmProvider = new LocalVlmProvider(this.context)
+        await this.localVlmProvider.init()
+        hilog.info(DOMAIN, TAG, '端侧 VLM 初始化完成')
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, `端侧 VLM 初始化失败，回退到在线模式: ${e}`)
+        this.useLocalVlm = false
+      }
+    }
+
     this.startTime = Date.now()
     this.CameraServiceManager.videoStream(1000)
     this.setServiceLoop(1000)
@@ -161,6 +188,10 @@ struct Index{
     this.AudioService.stopRecording()
     this.CameraServiceManager.clearVideoStream()
     this.clearServiceLoop()
+    if (this.localVlmProvider) {
+      this.localVlmProvider.destroy()
+      this.localVlmProvider = null
+    }
   }
 
   private setServiceLoop(loopTime: number = 1000) {
@@ -266,9 +297,9 @@ struct Index{
     // request
     try {
       const preModel = Date.now()
-      const response = await this.vlProvider.chatRaw(
-        messages, this.vlModel, options, extraBody
-      )
+      const response = this.useLocalVlm && this.localVlmProvider
+        ? await this.localVlmProvider.chatRaw(messages, this.vlModel, options, extraBody)
+        : await this.vlProvider.chatRaw(messages, this.vlModel, options, extraBody)
       const afterModel = Date.now()
 
       hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 获得模型回复：${response.content}`)
@@ -470,12 +501,25 @@ struct Index{
           if (this.taskStatus === 'none') {
             this.taskStatus = 'vision'
             this.chatMessages = []
-            this.startVisionBotService()
+            this.startVisionBotService().catch((e: Error) => {
+              hilog.error(DOMAIN, TAG, `startVisionBotService failed: ${e}`)
+            })
           } else {
             this.taskStatus = 'none'
             TTSManager.stopImmediately()
             this.stopVisionBotService()
           }
+        })
+
+      Button('模型管理')
+        .width('30%')
+        .height(40)
+        .position({ x: '50%', y: '87%' })
+        .translate({ x: '-50%', y: 0 })
+        .backgroundColor('#607D8B')
+        .fontSize(12)
+        .onClick(() => {
+          this.modelManagerController.open()
         })
     }
   }

@@ -29,13 +29,13 @@
         "name": "default",
         "type": "HarmonyOS",
         "material": {
-          "certpath": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.cer",
+          "certpath": "C:\\Users\\Administrator\\.ohos\\config\\default_scripts_KPzMwotfgGrbzAeMHZLZqyfmOGYKMJ-Byc-ZRpU4he8=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "00000019127DFAB52A79FED2FEDB7840169EB9DA5FD8B136FB6D4C8C02B458891687E2FACF71CD5B45",
-          "profile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p7b",
+          "keyPassword": "00000019026F4C24496D41AABF3AA9C7711DE637C9891137AEB80629E654B7D8D65083C05BC4F28B1C",
+          "profile": "C:\\Users\\Administrator\\.ohos\\config\\default_scripts_KPzMwotfgGrbzAeMHZLZqyfmOGYKMJ-Byc-ZRpU4he8=.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\syzha\\.ohos\\config\\default_scripts_RjDjIN5ZP4Zclmvnx1RsYW7olSlPsLMj7W7MrSKCWbQ=.p12",
-          "storePassword": "00000019B5DD8B6869C5592C3CF08B871C158A5A934BE4169B0BF2E9320991B9B91123702A8FD9E1EB"
+          "storeFile": "C:\\Users\\Administrator\\.ohos\\config\\default_scripts_KPzMwotfgGrbzAeMHZLZqyfmOGYKMJ-Byc-ZRpU4he8=.p12",
+          "storePassword": "0000001911FD167DD521BD1C8057D72D1373656CE742FF1061C5874FF166CF4E6666D731FBD8B1E031"
         }
       }
     ]
