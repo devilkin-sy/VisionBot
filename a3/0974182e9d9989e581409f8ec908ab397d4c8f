@@ -1,0 +1,42 @@
+scripts/entry/src/main/ets/pages/ModelManager.ets
+  s_eb95ccf425c120::t_9b9a4cae6ac706 3,7,23,32-54,101-106,121-130,134,138,143-155,162,199-211
+  s_eb95ccf425c120::t_e02018b0f6e61f 1-2,4-6,8-12,14-22,24-31,55-77,82-89,91-100,107-114,116-120,131-133,135-137,139-142,156-161,163-198,212-235
+  s_eb95ccf425c120::t_2cd3e9cbe88621 13
+  s_eb95ccf425c120::t_14365f2c0a30f6 78-81
+  s_eb95ccf425c120::t_30b0fce12281a1 90
+  s_eb95ccf425c120::t_2ec87cad1993ce 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.2",
+  "base_commit_sha": "a30974182e9d9989e581409f8ec908ab397d4c8f",
+  "prompts": {},
+  "humans": {
+    "h_1f23d0ec27abdd": {
+      "author": "ppeterpp <759801172@qq.com>"
+    }
+  },
+  "sessions": {
+    "s_eb95ccf425c120": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6a7885c94ca662a9a9c479fe",
+        "model": "GLM-5.2"
+      },
+      "human_author": "ppeterpp <759801172@qq.com>",
+      "custom_attributes": {
+        "source_scene": "agent",
+        "tool_id": "icube:applyChatSnapshotPatch",
+        "dedupe_key": "6a7885c94ca662a9a9c479fe:6a7a893c4ca662a9a9c480bc:afterEdit:d67bc658",
+        "runtime_client": "trae-tob-git-ai",
+        "tool_type": "builtin",
+        "tool_use_id": "6a7a893c4ca662a9a9c480bc",
+        "operation_id": "6a7a893c4ca662a9a9c480bc",
+        "external_session_id": "6a7885c94ca662a9a9c479fe",
+        "session_id": "6a7885c94ca662a9a9c479fe",
+        "client_type": "ide",
+        "edit_kind": "file_edit"
+      }
+    }
+  }
+}
