@@ -36,15 +36,15 @@ export const DEFAULT_SYSTEM_PROMPT: string =
 
 // ========== 配置常量（对齐 AdapterConfig 默认值）==========
 
-export const CHUNK_SIZE: number = 200
+export const CHUNK_SIZE: number = 120
 export const COMPRESS_EVERY_N_CHUNKS: number = 5
 export const MAX_PIXELS: number = 262144
 export const MAIN_MAX_TOKENS: number = 128
 export const MAIN_TEMPERATURE: number = 0.8
 export const MAIN_TOP_P: number = 0.9
 export const MAIN_TOP_K: number = 40
-export const MAIN_REPETITION_PENALTY: number = 1.0
-export const MAIN_PRESENCE_PENALTY: number = 0.0
+export const MAIN_REPETITION_PENALTY: number = 1.1
+export const MAIN_PRESENCE_PENALTY: number = 1.5
 export const MID_TERM_MAX_TOKENS: number = 4000
 export const MID_TERM_TEMPERATURE: number = 0.8
 export const MID_TERM_TOP_P: number = 0.9
