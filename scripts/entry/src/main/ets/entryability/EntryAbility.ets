@@ -1,6 +1,7 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { LlamaEngine } from '../engine/LlamaEngine';
 
 const DOMAIN = 0x0000;
 
@@ -12,6 +13,17 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+
+    // Initialize the local LLM engine early so the native library loads
+    // in the background while the UI is being set up.
+    LlamaEngine.getInstance(this.context);
+    // Warm the selected model ID from preferences so that
+    // LlamaEngine.getSelectedModel() returns the persisted value
+    // synchronously on the first call.
+    LlamaEngine.warmSelectedId(this.context);
+    // Migrate legacy model file layout if the user has files from an
+    // earlier demo revision.
+    LlamaEngine.migrateLegacyLayoutIfNeeded(this.context);
   }
 
   onDestroy(): void {

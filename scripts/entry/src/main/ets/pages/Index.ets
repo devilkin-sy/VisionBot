@@ -2,6 +2,7 @@ import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
 import common from '@ohos.app.ability.common';
 import hilog from '@ohos.hilog';
 import camera from '@ohos.multimedia.camera';
+import { util } from '@kit.ArkTS'
 import { Markdown, MarkdownController } from '@luvi/lv-markdown-in'
 
 
@@ -12,7 +13,6 @@ import { audioService } from '../tools/audioService'
 import MultiCameraPage from './MultiCameraPage'
 import ModelManager from './ModelManager'
 import { OpenAICompatProvider } from '../tools/OpenAICompatProvider'
-import { LocalVlmProvider } from '../tools/LocalVlmProvider'
 import { SystemChunk } from '../tools/systemChunk'
 import {
   MAIN_MAX_TOKENS, MAIN_TEMPERATURE, MAIN_TOP_P, MAIN_TOP_K,
@@ -20,6 +20,8 @@ import {
 } from '../tools/visionbotConstants'
 import { DelegationManager, DelegationHandoff } from '../tools/delegationManager'
 import { AgentProvider } from '../tools/agentProvider'
+import { LlamaEngine, DEFAULT_PREDICT_LENGTH, TokenStream } from '../engine/LlamaEngine'
+import { LlamaState } from '../engine/LlamaState'
 
 import { tag } from '@kit.ConnectivityKit';
 
@@ -54,8 +56,16 @@ struct Index{
     onSpeechDetected: TTSManager.stopImmediately
   })
   @State chatMessages: ChatMessage[] = [];
+  @State useLocalModel: boolean = false
+  @State localModelReady: boolean = false
+  @State localModelStatus: string = '未加载'
 
   private chatScroller: Scroller = new Scroller();
+  private modelManagerController: CustomDialogController = new CustomDialogController({
+    builder: ModelManager(),
+    autoCancel: true,
+    customStyle: true
+  })
 
   private context = getContext(this) as common.UIAbilityContext;
   private transmitting: boolean = true
@@ -71,6 +81,13 @@ struct Index{
   @Provide cameraManager: camera.CameraManager | null = null;
   private dataCenter: SystemChunk | null = null
   private delegationMgr: DelegationManager | null = null
+  private llamaEngine: LlamaEngine | null = null
+  private localQueryText: string = ''
+  private lastSentQuery: string = ''
+  private engineListener: (s: LlamaState) => void = (s: LlamaState) => {
+    this.localModelStatus = s.name
+    this.localModelReady = s.name === 'ModelReady'
+  }
   private onCameraChanged() {
     hilog.info(DOMAIN, TAG, `当前选择摄像头：${this.selectedCamera}`)
     this.CameraServiceManager.cameraPreview(this.selectedCamera)
@@ -81,20 +98,9 @@ struct Index{
   )
   private vlModel: string = 'JoyAI-VL-Interaction-Preview'
 
-  // 端侧 VLM Provider（MiniCPM-V-4.6 1.2B）
-  private localVlmProvider: LocalVlmProvider | null = null
-  // 是否使用端侧模型（true=端侧 MiniCPM-V，false=在线 vLLM）
-  private useLocalVlm: boolean = true
-
   private count: number = 0
   // markdown渲染工具
   private markdownController: MarkdownController = new MarkdownController()
-  // 模型管理弹窗
-  private modelManagerController: CustomDialogController = new CustomDialogController({
-    builder: ModelManager(),
-    autoCancel: true,
-    customStyle: true
-  })
 
   // 函数定义
   async aboutToAppear() {
@@ -107,6 +113,11 @@ struct Index{
       .setTextLineHeight(16)
       .setTitleSize([26, 24, 22, 20, 18, 16])
       .setTitleLineHeight([26, 24, 22, 20, 18, 16])
+
+    // Initialize the local LLM engine and register a state listener so
+    // the UI can react when the model becomes ready.
+    this.llamaEngine = LlamaEngine.getInstance(this.context)
+    this.llamaEngine.addListener(this.engineListener)
   }
 
   async aboutToDisappear() {
@@ -114,6 +125,9 @@ struct Index{
   await this.CameraServiceManager.releaseCamera();
   TTSManager.clearTTS()
   this.AudioService.releaseAudioService()
+  if (this.llamaEngine) {
+    this.llamaEngine.removeListener(this.engineListener)
+  }
 }
 
   async onPageShow() {
@@ -148,7 +162,7 @@ struct Index{
     });
   }
 
-  private async startVisionBotService() {
+  private startVisionBotService() {
     this.dataCenter = new SystemChunk(
       new OpenAICompatProvider(
         'EMPTY',
@@ -164,21 +178,9 @@ struct Index{
         ),
       'backend-model'
     )
-
-    // 初始化端侧 VLM
-    if (this.useLocalVlm) {
-      try {
-        hilog.info(DOMAIN, TAG, '正在初始化端侧 VLM...')
-        this.localVlmProvider = new LocalVlmProvider(this.context)
-        await this.localVlmProvider.init()
-        hilog.info(DOMAIN, TAG, '端侧 VLM 初始化完成')
-      } catch (e) {
-        hilog.error(DOMAIN, TAG, `端侧 VLM 初始化失败，回退到在线模式: ${e}`)
-        this.useLocalVlm = false
-      }
-    }
-
     this.startTime = Date.now()
+    this.localQueryText = ''
+    this.lastSentQuery = ''
     this.CameraServiceManager.videoStream(1000)
     this.setServiceLoop(1000)
     this.AudioService.startRecording()
@@ -188,10 +190,8 @@ struct Index{
     this.AudioService.stopRecording()
     this.CameraServiceManager.clearVideoStream()
     this.clearServiceLoop()
-    if (this.localVlmProvider) {
-      this.localVlmProvider.destroy()
-      this.localVlmProvider = null
-    }
+    this.localQueryText = ''
+    this.lastSentQuery = ''
   }
 
   private setServiceLoop(loopTime: number = 1000) {
@@ -226,6 +226,7 @@ struct Index{
           // hilog.info(DOMAIN, TAG, `获取输入文本: ${curText}`)
           if (curText != '') {
             this.appendChatMsg(curText, 'user', '', false)
+            this.localQueryText = curText
           }
           this.dataCenter?.appendFrame(curImgPack.img, timeFormat, curText)
 
@@ -257,6 +258,12 @@ struct Index{
   }
 
   private async callMainModel(timeFormat: string, startTime: number) {
+    // Branch to the local model path when the user has selected it.
+    if (this.useLocalModel) {
+      await this.callLocalModel(timeFormat, startTime)
+      return
+    }
+
     if (!this.dataCenter || !this.delegationMgr) {
       hilog.error(DOMAIN, TAG, '系统未初始化')
       return
@@ -297,9 +304,9 @@ struct Index{
     // request
     try {
       const preModel = Date.now()
-      const response = this.useLocalVlm && this.localVlmProvider
-        ? await this.localVlmProvider.chatRaw(messages, this.vlModel, options, extraBody)
-        : await this.vlProvider.chatRaw(messages, this.vlModel, options, extraBody)
+      const response = await this.vlProvider.chatRaw(
+        messages, this.vlModel, options, extraBody
+      )
       const afterModel = Date.now()
 
       hilog.info(DOMAIN, TAG, `第${this.count}次对话循环, 获得模型回复：${response.content}`)
@@ -321,6 +328,80 @@ struct Index{
     } catch (e) {
       hilog.error(DOMAIN, TAG, `VL call failed: ${e}`)
       this.dataCenter.appendAssistantResponse('</silence>', timeFormat)
+    }
+  }
+
+  /**
+   * Local model inference path.
+   *
+   * Uses the on-device LlamaEngine instead of the remote OpenAICompatProvider.
+   * The engine maintains its own conversation context (KV cache), so we only
+   * need to prefill the current camera frame and send the user's text prompt.
+   *
+   * Unlike the remote path (which re-evaluates every loop because the remote
+   * model sees fresh camera frames via SystemChunk's message building), the
+   * local model is only called when a *new* query arrives. Repeated loops with
+   * the same query are skipped to avoid feeding duplicate prompts into the
+   * context.
+   */
+  private async callLocalModel(timeFormat: string, startTime: number) {
+    if (!this.llamaEngine) {
+      hilog.error(DOMAIN, TAG, '本地引擎未初始化')
+      return
+    }
+
+    // Only call the local model when there's a new (unsent) query.
+    if (!this.localQueryText || this.localQueryText === this.lastSentQuery) {
+      return
+    }
+
+    // Require the model to be ready before calling.
+    if (!this.localModelReady) {
+      hilog.warn(DOMAIN, TAG, `本地模型未就绪 (state=${this.localModelStatus})`)
+      return
+    }
+
+    const queryText = this.localQueryText
+    this.lastSentQuery = queryText
+
+    const preModel = Date.now()
+    try {
+      // 1. Prefill the current camera frame as an image for the VLM.
+      // [临时测试] 跳过图像 prefill，仅测试纯文本响应速度
+      // const curImgPack = this.CameraServiceManager.getCurrentImg()
+      // if (curImgPack.img.url !== '') {
+      //   const base64Helper = new util.Base64Helper()
+      //   const uint8Array = base64Helper.decodeSync(curImgPack.img.url)
+      //   const imageBuffer: ArrayBuffer = uint8Array.buffer.slice(
+      //     uint8Array.byteOffset, uint8Array.byteOffset + uint8Array.byteLength
+      //   )
+      //   await this.llamaEngine.prefillImage(imageBuffer)
+      //   hilog.info(DOMAIN, TAG, `本地模型：图像已 prefill (${imageBuffer.byteLength} bytes)`)
+      // }
+
+      // 2. Send the user prompt and collect the streaming response.
+      const stream: TokenStream = this.llamaEngine.sendUserPrompt(queryText, DEFAULT_PREDICT_LENGTH)
+      let response = ''
+      while (true) {
+        const chunk = await stream.next()
+        if (chunk.done) break
+        response += chunk.value
+      }
+
+      const afterModel = Date.now()
+      hilog.info(DOMAIN, TAG,
+        `本地模型回复 (耗时 ${(afterModel - preModel) / 1000}s): ${response}`)
+
+      // 3. Display the response in the chat (same display path as remote).
+      if (response.length > 0) {
+        this.replyMsg = response
+        this.appendChatMsg(response, 'assistant', '', false)
+        TTSManager.speakChunk(1, response, Date.now().toString())
+      }
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, `本地模型调用失败: ${e}`)
+      // On failure, reset lastSentQuery so the user can retry.
+      this.lastSentQuery = ''
     }
   }
 
@@ -372,6 +453,47 @@ struct Index{
               this.multiCameraPageController.open()
             })
         }
+
+        // 模型选择栏
+        Row({ space: 8 }) {
+          Text('在线')
+            .fontSize(12)
+            .fontColor(this.useLocalModel ? '#999' : '#2196F3')
+            .fontWeight(this.useLocalModel ? FontWeight.Normal : FontWeight.Bold)
+          Toggle({ type: ToggleType.Switch, isOn: $$this.useLocalModel })
+            .selectedColor('#4CAF50')
+            .onChange((isOn: boolean) => {
+              hilog.info(DOMAIN, TAG, `切换模型模式: ${isOn ? '本地' : '在线'}`)
+            })
+          Text('本地')
+            .fontSize(12)
+            .fontColor(this.useLocalModel ? '#4CAF50' : '#999')
+            .fontWeight(this.useLocalModel ? FontWeight.Bold : FontWeight.Normal)
+
+          Blank()
+
+          Text(this.useLocalModel ? this.localModelStatus : '')
+            .fontSize(11)
+            .fontColor('#999')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+            .textAlign(TextAlign.End)
+            .margin({ right: 4 })
+
+          Button('管理')
+            .fontSize(12)
+            .height(28)
+            .padding({ left: 10, right: 10 })
+            .backgroundColor('#9E9E9E')
+            .onClick(() => {
+              this.modelManagerController.open()
+            })
+        }
+        .width('100%')
+        .height(36)
+        .alignItems(VerticalAlign.Center)
+        .margin({ top: 8 })
 
         // 显示输入信息
         Row() {
@@ -501,25 +623,12 @@ struct Index{
           if (this.taskStatus === 'none') {
             this.taskStatus = 'vision'
             this.chatMessages = []
-            this.startVisionBotService().catch((e: Error) => {
-              hilog.error(DOMAIN, TAG, `startVisionBotService failed: ${e}`)
-            })
+            this.startVisionBotService()
           } else {
             this.taskStatus = 'none'
             TTSManager.stopImmediately()
             this.stopVisionBotService()
           }
-        })
-
-      Button('模型管理')
-        .width('30%')
-        .height(40)
-        .position({ x: '50%', y: '87%' })
-        .translate({ x: '-50%', y: 0 })
-        .backgroundColor('#607D8B')
-        .fontSize(12)
-        .onClick(() => {
-          this.modelManagerController.open()
         })
     }
   }

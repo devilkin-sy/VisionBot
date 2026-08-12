@@ -36,11 +36,6 @@ if(DEFINED OHOS_ARCH)
     endif()
 endif()
 
-# Disable OpenMP — HarmonyOS does not ship libomp.so in the NDK runtime,
-# and the dynamic linker fails if libggml-base.so has an unresolved NEEDED
-# entry for it.  The Android demo also turns this off for x86_64.
-set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-
 # llama.cpp-omni source lives at the repository root so it is shared with the
 # iOS and Android demos. Layout:
 #   MiniCPM-V-Apps/
@@ -51,8 +46,6 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 #         └── entry/src/main/cpp/CMakeLists.txt   <-- this file
 #
 # Going up five levels from this file lands us at the repository root.
-# llama.cpp-omni source path. Can be overridden with -DLLAMA_SRC=...
-# Default: points to the shared llama.cpp-omni in the MiniCPM-V-Apps repo.
 if(NOT DEFINED LLAMA_SRC)
     set(LLAMA_SRC ${CMAKE_CURRENT_LIST_DIR}/../../../../../llama.cpp-omni)
 endif()
@@ -63,16 +56,6 @@ if(NOT EXISTS ${LLAMA_SRC}/CMakeLists.txt)
         "Run `git submodule update --init` from the repository root.")
 endif()
 message(STATUS "Using llama.cpp-omni source at: ${LLAMA_SRC}")
-
-# When llama.cpp-omni is used as a subdirectory (not standalone), LLAMA_STANDALONE
-# is OFF, which means LLAMA_BUILD_TOOLS and LLAMA_BUILD_COMMON default to OFF.
-# We must force them ON so that tools/ (mtmd, omni, voxcpm2) and common/ are built.
-set(LLAMA_BUILD_TOOLS ON CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(${LLAMA_SRC} ${CMAKE_BINARY_DIR}/build-llama)
 
@@ -136,33 +119,3 @@ set_target_properties(ggml-base     PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_
 set_target_properties(ggml-cpu      PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
 set_target_properties(llama-common  PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
 set_target_properties(mtmd          PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
-
-# ------------------------------------------------------------------
-# Strip RUNPATH/RPATH from all shared libraries.
-#
-# CMake defaults to setting RUNPATH to the build output directory
-# (e.g. ".../intermediates/cmake/default/obj/arm64-v8a").  On the
-# device this path does not exist, so the dynamic linker cannot resolve
-# the versioned SONAMEs (libllama.so.0, libmtmd.so.0, ...) and dlopen()
-# fails — which surfaces in ArkTS as `import ... from 'libentry.so'`
-# returning undefined.
-#
-# Setting BUILD_RPATH and INSTALL_RPATH to empty forces the linker to
-# embed no RUNPATH, so the dynamic linker falls back to the default
-# system search path, which on HarmonyOS includes the HAP's own
-# libs/<arch> directory — exactly where all .so siblings are packaged.
-# ------------------------------------------------------------------
-set_target_properties(entry        PROPERTIES BUILD_RPATH "")
-set_target_properties(entry        PROPERTIES INSTALL_RPATH "")
-set_target_properties(llama        PROPERTIES BUILD_RPATH "")
-set_target_properties(llama        PROPERTIES INSTALL_RPATH "")
-set_target_properties(ggml         PROPERTIES BUILD_RPATH "")
-set_target_properties(ggml         PROPERTIES INSTALL_RPATH "")
-set_target_properties(ggml-base    PROPERTIES BUILD_RPATH "")
-set_target_properties(ggml-base    PROPERTIES INSTALL_RPATH "")
-set_target_properties(ggml-cpu     PROPERTIES BUILD_RPATH "")
-set_target_properties(ggml-cpu     PROPERTIES INSTALL_RPATH "")
-set_target_properties(llama-common PROPERTIES BUILD_RPATH "")
-set_target_properties(llama-common PROPERTIES INSTALL_RPATH "")
-set_target_properties(mtmd         PROPERTIES BUILD_RPATH "")
-set_target_properties(mtmd         PROPERTIES INSTALL_RPATH "")

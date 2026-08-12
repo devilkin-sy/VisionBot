@@ -7,16 +7,6 @@
 // taken as the winner; the other tasks are immediately `stop()`'d and
 // removed, and their temporary files (`*.r0.tmp`, `*.r1.tmp`, ...) are
 // deleted. Only the winner's bytes ever land in the canonical target path.
-//
-// Why progress-based and not response-headers-based: @ohos.request.agent is
-// the OS-managed background download service; it doesn't expose raw HTTP
-// response headers to ArkTS. The first `progress` callback with
-// `processed > 0` is the closest analog to "got the first body byte" and
-// behaves equivalently for our race semantics (the slower mirror will
-// stay at `processed == 0` long enough for the winner to capture the slot).
-//
-// Streaming-md5 and the rest of the resume/cleanup logic match the Android
-// implementation byte-for-byte.
 
 import request from '@ohos.request';
 import fs from '@ohos.file.fs';
@@ -25,7 +15,6 @@ import common from '@ohos.app.ability.common';
 import dataPreferences from '@ohos.data.preferences';
 import hilog from '@ohos.hilog';
 import { BusinessError } from '@ohos.base';
-import resourceManager from '@ohos.resourceManager';
 
 import {
   ModelInfo,
@@ -53,8 +42,24 @@ interface MultiSourceJob {
   md5:     string | null;
 }
 
-function str(rm: resourceManager.ResourceManager, name: string): string {
-  return rm.getStringByNameSync(name);
+// scripts 项目不使用资源文件管理 i18n 字符串，这里用硬编码中文替换
+const STRINGS: Record<string, string> = {
+  'source_direct': '直连',
+  'download_race_start': '开始下载 (%s)',
+  'download_verifying_existing': '验证已有文件 %s...',
+  'download_file_ready': '%s 已就绪',
+  'download_race_winner': '%s 胜出，正在下载 %s',
+  'download_verifying_md5': '验证 %s MD5 (%s)...',
+  'download_md5_failed': '%s MD5校验失败: 期望 %s, 实际 %s',
+  'download_file_complete': '%s 下载完成 (%d MB)',
+  'download_fetching_file': '从 %s 下载 %s...',
+  'download_all_complete': '全部下载完成',
+  'download_source_failed_detail': '%s 下载失败: %s',
+  'download_source_failed': '%s 下载失败',
+};
+
+function str(name: string): string {
+  return STRINGS[name] || name;
 }
 
 // Async because the underlying preferences API is async; called from
@@ -74,7 +79,6 @@ export async function downloadModelsForSelected(
   context: common.Context,
   onProgress: ProgressListener,
 ): Promise<void> {
-  const rm = context.resourceManager;
   const model = await getSelectedModelAsync(context);
   const dir = `${context.filesDir}/models/${model.id}`;
   if (!fs.accessSync(dir)) {
@@ -100,13 +104,13 @@ export async function downloadModelsForSelected(
     }
   }
   if (model.directGgufUrl) {
-    ggufSources.push({ label: str(rm, 'source_direct'), url: model.directGgufUrl });
+    ggufSources.push({ label: str('source_direct'), url: model.directGgufUrl });
   }
   if (!model.isTextOnly && model.directMmprojUrl) {
-    mmprojSources.push({ label: str(rm, 'source_direct'), url: model.directMmprojUrl });
+    mmprojSources.push({ label: str('source_direct'), url: model.directMmprojUrl });
   }
   if (model.isTts && model.directAcousticUrl) {
-    acousticSources.push({ label: str(rm, 'source_direct'), url: model.directAcousticUrl });
+    acousticSources.push({ label: str('source_direct'), url: model.directAcousticUrl });
   }
   if (ggufSources.length === 0) {
     throw new Error(`Model ${model.id} has no GGUF download source configured`);
@@ -119,7 +123,7 @@ export async function downloadModelsForSelected(
   }
 
   const labelSummary = ggufSources.map(s => s.label).join('+');
-  onProgress(str(rm, 'download_race_start').replace('%s', labelSummary));
+  onProgress(str('download_race_start').replace('%s', labelSummary));
 
   const jobs: MultiSourceJob[] = [
     { name: model.ggufFileName,   sources: ggufSources,   md5: model.ggufMd5 },
@@ -133,7 +137,7 @@ export async function downloadModelsForSelected(
   for (const job of jobs) {
     await downloadFileWithSources(context, dir, job, onProgress);
   }
-  onProgress(str(rm, 'download_all_complete'));
+  onProgress(str('download_all_complete'));
 }
 
 /**
@@ -145,15 +149,14 @@ async function downloadFileWithSources(
   job: MultiSourceJob,
   onProgress: ProgressListener,
 ): Promise<void> {
-  const rm = context.resourceManager;
   const targetPath = `${dir}/${job.name}`;
 
   // Fast path: target already present and MD5 matches the manifest.
   if (fs.accessSync(targetPath) && job.md5) {
-    onProgress(str(rm, 'download_verifying_existing').replace('%s', job.name));
+    onProgress(str('download_verifying_existing').replace('%s', job.name));
     const actual = await computeMd5(targetPath);
     if (actual.toLowerCase() === job.md5.toLowerCase()) {
-      onProgress(str(rm, 'download_file_ready').replace('%s', job.name));
+      onProgress(str('download_file_ready').replace('%s', job.name));
       return;
     }
     hilog.warn(DOMAIN, TAG, '%{public}s MD5 mismatch (got %{public}s, want %{public}s); re-downloading',
@@ -238,7 +241,7 @@ async function downloadFileWithSources(
             winnerIdx = idx;
             hilog.info(DOMAIN, TAG, '%{public}s race winner: idx=%{public}d source=%{public}s',
                        job.name, idx, src.label);
-            onProgress(str(rm, 'download_race_winner').replace('%s', src.label).replace('%s', job.name));
+            onProgress(str('download_race_winner').replace('%s', src.label).replace('%s', job.name));
             cleanupLosers(idx);
           }
           if (winnerIdx !== idx) return;
@@ -273,14 +276,14 @@ async function downloadFileWithSources(
             fs.renameSync(tmpPaths[idx], targetPath);
 
             if (job.md5) {
-              onProgress(str(rm, 'download_verifying_md5').replace('%s', src.label).replace('%s', job.name));
+              onProgress(str('download_verifying_md5').replace('%s', src.label).replace('%s', job.name));
               const actual = await computeMd5(targetPath);
               if (actual.toLowerCase() !== job.md5.toLowerCase()) {
                 hilog.error(DOMAIN, TAG, '%{public}s MD5 mismatch: expected %{public}s, got %{public}s',
                             job.name, job.md5, actual);
                 try { fs.unlinkSync(targetPath); } catch (_) { /* ignore */ }
                 reject(new Error(
-                  str(rm, 'download_md5_failed').replace('%s', job.name).replace('%s', job.md5).replace('%s', actual)
+                  str('download_md5_failed').replace('%s', job.name).replace('%s', job.md5).replace('%s', actual)
                 ));
                 return;
               }
@@ -289,7 +292,7 @@ async function downloadFileWithSources(
 
             const size = fs.statSync(targetPath).size;
             const mbSize = Math.floor(size / (1024 * 1024));
-            onProgress(str(rm, 'download_file_complete').replace('%s', job.name).replace('%d', `${mbSize}`));
+            onProgress(str('download_file_complete').replace('%s', job.name).replace('%d', `${mbSize}`));
             resolve();
           } catch (e) {
             reject(e as object);
@@ -305,10 +308,10 @@ async function downloadFileWithSources(
             settled = true;
             request.agent.show(task.tid).then(info => {
               reject(new Error(
-                str(rm, 'download_source_failed_detail').replace('%s', src.label).replace('%s', JSON.stringify(info.faults))
+                str('download_source_failed_detail').replace('%s', src.label).replace('%s', JSON.stringify(info.faults))
               ));
             }).catch(() => {
-              reject(new Error(str(rm, 'download_source_failed').replace('%s', src.label)));
+              reject(new Error(str('download_source_failed').replace('%s', src.label)));
             }).finally(() => {
               request.agent.remove(task.tid).catch(() => undefined);
               try {
@@ -360,9 +363,8 @@ async function downloadSingleSource(
   md5: string | null,
   onProgress: ProgressListener,
 ): Promise<void> {
-  const rm = context.resourceManager;
   const targetPath = `${dir}/${fileName}`;
-  onProgress(str(rm, 'download_fetching_file').replace('%s', src.label).replace('%s', fileName));
+  onProgress(str('download_fetching_file').replace('%s', src.label).replace('%s', fileName));
   hilog.info(DOMAIN, TAG, 'Downloading %{public}s from %{public}s: %{public}s',
              fileName, src.label, src.url);
 
@@ -426,14 +428,14 @@ async function downloadSingleSource(
   });
 
   if (md5) {
-    onProgress(str(rm, 'download_verifying_md5').replace('%s', src.label).replace('%s', fileName));
+    onProgress(str('download_verifying_md5').replace('%s', src.label).replace('%s', fileName));
     const actual = await computeMd5(targetPath);
     if (actual.toLowerCase() !== md5.toLowerCase()) {
       hilog.error(DOMAIN, TAG, '%{public}s MD5 mismatch: expected %{public}s, got %{public}s',
                   fileName, md5, actual);
       try { fs.unlinkSync(targetPath); } catch (_) { /* ignore */ }
       throw new Error(
-        str(rm, 'download_md5_failed').replace('%s', fileName).replace('%s', md5).replace('%s', actual)
+        str('download_md5_failed').replace('%s', fileName).replace('%s', md5).replace('%s', actual)
       );
     }
     hilog.info(DOMAIN, TAG, '%{public}s MD5 OK (%{public}s)', fileName, actual);
@@ -441,7 +443,7 @@ async function downloadSingleSource(
 
   const size = fs.statSync(targetPath).size;
   const mbSize = Math.floor(size / (1024 * 1024));
-  onProgress(str(rm, 'download_file_complete').replace('%s', fileName).replace('%d', `${mbSize}`));
+  onProgress(str('download_file_complete').replace('%s', fileName).replace('%d', `${mbSize}`));
 }
 
 // Streaming MD5 — keeps memory bounded on the 1GB+ mmproj. 64KB chunks

@@ -43,54 +43,6 @@
     {
       "name": "internet_reason",
       "value": "调用大模型api"
-    },
-    {
-      "name": "source_direct",
-      "value": "直连"
-    },
-    {
-      "name": "download_race_start",
-      "value": "开始竞速下载 (%s)"
-    },
-    {
-      "name": "download_all_complete",
-      "value": "所有文件下载完成"
-    },
-    {
-      "name": "download_verifying_existing",
-      "value": "校验已有文件: %s"
-    },
-    {
-      "name": "download_file_ready",
-      "value": "%s 已就绪"
-    },
-    {
-      "name": "download_race_winner",
-      "value": "%s 胜出，正在下载 %s"
-    },
-    {
-      "name": "download_verifying_md5",
-      "value": "%s 正在校验 MD5: %s"
-    },
-    {
-      "name": "download_md5_failed",
-      "value": "%s MD5校验失败: 期望 %s, 实际 %s"
-    },
-    {
-      "name": "download_file_complete",
-      "value": "%s 下载完成 (%d MB)"
-    },
-    {
-      "name": "download_fetching_file",
-      "value": "从 %s 获取 %s"
-    },
-    {
-      "name": "download_source_failed",
-      "value": "下载源 %s 失败"
-    },
-    {
-      "name": "download_source_failed_detail",
-      "value": "下载源 %s 失败: %s"
     }
   ]
 }

@@ -51,7 +51,7 @@ export class cameraServiceManager {
   private session: camera.PhotoSession | undefined = undefined;
   private cameraGetter: ICameraGetter
   private base64Helper = new util.Base64Helper()
-  private targetResolution: resolution = { width: 640, height: 480}
+  private targetResolution: resolution = { width: 640, height: 480 }
 
   constructor(stateGetter: ICameraGetter) {
     this.cameraGetter = stateGetter;
