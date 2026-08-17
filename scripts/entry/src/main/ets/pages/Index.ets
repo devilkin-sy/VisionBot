@@ -304,14 +304,42 @@ struct Index{
     Column({ space: 0 }) {
       Flex({ direction: FlexDirection.Column, justifyContent: FlexAlign.Start }) {
         // 置顶信息
-        Text(this.message)
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .textAlign(TextAlign.Center)
+        // Text(this.message)
+        //   .fontSize(20)
+        //   .fontWeight(FontWeight.Bold)
+        //   .textAlign(TextAlign.Center)
+        //   .width('100%')
+        //   .margin({ top: 10 })
+        Row() {
+          Stack() {
+            // 占位空白，用于保持文本居中
+            Row()
+              .width('100%')
+              .height(20)
+
+            // 文本（居中）
+            Text(this.message)
+              .fontSize(20)
+              .fontWeight(FontWeight.Bold)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
           .width('100%')
-          .margin({ top: 10 })
+          .height(30)
+          .position({ x: 0, y: 0 })
+
+          // 圆圈（绝对定位在左侧）
+          Circle()
+            .width(12)
+            .height(12)
+            .fill(this.CameraServiceManager.gettingImg ? Color.Red : Color.Gray)
+            .position({ x: 10, y: 9 }) // 垂直居中调整
+        }
+        .width('100%')
+        .height(30)
 
         Stack() {
+          // 显示预览流
           XComponent({
             id: 'camera_preview',
             type: 'surface',
@@ -328,6 +356,19 @@ struct Index{
             .renderFit(RenderFit.RESIZE_CONTAIN)
             .backgroundColor(Color.Black)
             .borderRadius(15)
+
+          // 显示当前图片
+          if (this.CameraServiceManager.curPm) {
+            Image(this.CameraServiceManager.curPm)
+              .width(80)
+              .height(60)
+              .objectFit(ImageFit.Contain)  // 按原比例缩放到 80×60 内,不裁剪
+              .border({ width: 2, color: Color.White })
+              .borderRadius(5)
+              .clip(true)
+              .position({ x: 5, y: 185 })
+              .shadow({ radius: 4, color: 'rgba(0,0,0,0.3)' })
+          }
 
           // 右下角按钮
           Button('相机')

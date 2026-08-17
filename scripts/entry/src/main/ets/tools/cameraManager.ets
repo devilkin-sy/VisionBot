@@ -37,6 +37,8 @@ export interface resolution {
 @Observed
 export class cameraServiceManager {
   surfaceId: string = '';
+  @Track curPm: image.PixelMap | null = null
+  @Track gettingImg: boolean = false
 
   private currentImg: ImageContent = {
     url: '',
@@ -182,11 +184,14 @@ export class cameraServiceManager {
           imageSource.createPixelMap({
             desiredPixelFormat: image.PixelMapFormat.BGRA_8888,
             desiredSize: {
-              width: this.targetResolution.width,
-              height: this.targetResolution.height
+              width: this.targetResolution.height,
+              height: this.targetResolution.width
             },
             rotate: 0
           }).then(async (pm) => {
+            this.curPm = pm
+            const info = await pm.getImageInfo();
+            hilog.info(DOMAIN, TAG, `PixelMap 实际尺寸: ${info.size.width}x${info.size.height}`);
             const imagePacker = image.createImagePacker(); // 创建编码器
             const packOpts: image.PackingOption = {
               format: 'image/jpeg', // 指定JPG格式
@@ -206,15 +211,6 @@ export class cameraServiceManager {
             imageSource.release()
             imageObj.release()
           })
-          // 直接转为base64编码
-          // const uint8Array = new Uint8Array(buffer)
-          // let base64Img = this.base64Helper.encodeToStringSync(uint8Array)
-          // hilog.info(DOMAIN, TAG, `当前帧base64长度${base64Img.length}`)
-          // this.currentImg.url = base64Img
-          // this.curTime = Date.now()
-          // 释放image资源
-          // imageObj.release()
-          // hilog.info(DOMAIN, TAG, '图片获取完成')
         } else {
           imageObj.release()
           hilog.error(DOMAIN, TAG, 'Buffer为空');
@@ -225,6 +221,8 @@ export class cameraServiceManager {
 
   getCurrentImg(): imgPack {
     hilog.info(DOMAIN, TAG, '获取图片调用')
+    this.gettingImg = true
+    setTimeout(() => { this.gettingImg = false }, 250)
     let ImgPack: imgPack = {
       img: this.currentImg,
       time: this.curTime

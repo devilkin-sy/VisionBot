@@ -83,8 +83,8 @@ export default class SaucAsrController {
   private partialText: string = '';
 
   private readonly config: SaucConfig = {
-    appKey: '3145572298',
-    accessKey: '4HTs7lcaY1f1mMeItmFFYaffFkOndUoG',
+    appKey: '7468263298',
+    accessKey: 'qTwRHN57EEeqQ6vsZednOlpehIBTLYM6',
     resourceId: 'volc.bigasr.sauc.duration',
     url: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async'
   };
